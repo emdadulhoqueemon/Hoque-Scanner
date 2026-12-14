@@ -1,0 +1,19 @@
+{
+  "name": "Hoque Scanner — Document & ID Card Scanner",
+  "short_name": "Hoque Scanner",
+  "description": "Fast, ad-free, watermark-free document & ID card scanner. Works fully offline on your device.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F5F8F7",
+  "theme_color": "#19B596",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
