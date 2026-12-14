@@ -40,20 +40,21 @@ import { useImportQueue } from '../store/ImportContext.jsx';
 import { Modal, Spinner, Segmented, ProgressBar, EmptyState } from '../components/ui.jsx';
 import { inspectPdf, mergePdfs, compressPdf, openPdf, renderPdfPage } from '../lib/pdfTools.js';
 import { exportDocumentPDF } from '../lib/pdf.js';
+import { exportDocBlob } from '../lib/docActions.js';
 import { cn, formatBytes, sanitizeFilename, downloadBlob, uid } from '../lib/utils.js';
 import { JPEG_QUALITY } from '../lib/constants.js';
 
 const COMPRESS_LEVELS = [
-  { id: 'light', label: 'Light', hint: 'Lossless · keeps text selectable' },
-  { id: 'medium', label: 'Balanced', hint: 'Flattens pages · 150 DPI JPEG' },
-  { id: 'strong', label: 'Strong', hint: 'Smallest · 110 DPI JPEG' },
+  { id: 'light', label: 'Low', hint: 'Lossless · keeps text selectable' },
+  { id: 'medium', label: 'Medium', hint: 'Flattens pages · 150 DPI JPEG' },
+  { id: 'strong', label: 'High', hint: 'Smallest · 110 DPI JPEG' },
 ];
 
 const MAX_FILES = 30;
 
 export default function PdfMergePage() {
   const navigate = useNavigate();
-  const { toast, saveDoc, saveAssets } = useApp();
+  const { toast, saveDoc, saveAssets, docs, loadAssets } = useApp();
   const { consumeImport } = useImportQueue();
 
   const [items, setItems] = useState([]); // { id, type:'pdf'|'image', name, bytes?, file?, size, pageCount, thumb?, width?, height?, loading?, error?, enabled, pages? }
@@ -62,6 +63,7 @@ export default function PdfMergePage() {
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [compressLevel, setCompressLevel] = useState('medium');
   const [compressingId, setCompressingId] = useState(null);
+  const [estimate, setEstimate] = useState(null);
   const [result, setResult] = useState(null); // { blob, name, pageCount, bytes, prevBytes }
   const [resultOpen, setResultOpen] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -219,12 +221,34 @@ export default function PdfMergePage() {
 
   /* ---------------- Merge ---------------- */
   const enabledItems = useMemo(() => items.filter((i) => i.enabled), [items]);
+  const estimateItem = enabledItems.find(i => i.type === 'pdf');
+  useEffect(() => {
+    if (mode !== 'compress' || !estimateItem) { setEstimate(null); return undefined; }
+    let cancelled = false;
+    setEstimate({ loading: true });
+    const timer = setTimeout(() => {
+      compressPdf(estimateItem.bytes, { level: compressLevel }).then(result => {
+        if (!cancelled) setEstimate({ bytes: result.bytes.byteLength, name: estimateItem.name });
+      }).catch(() => { if (!cancelled) setEstimate({ error: true }); });
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [mode, estimateItem, compressLevel]);
+
+  const addRecent = async (id) => {
+    const item = docs.find(d => d.id === id);
+    if (!item) return;
+    try {
+      const { blob } = await exportDocBlob(item, await loadAssets(id));
+      await addFiles([new File([blob], `${item.title || 'Document'}.pdf`, { type: 'application/pdf' })]);
+      setMode('merge');
+    } catch (err) { toast(err?.message || 'Could not open this document.', { tone: 'error' }); }
+  };
   const totalPages = enabledItems.reduce((s, i) => s + (i.type === 'pdf' ? (i.pages?.length || i.pageCount) : 1), 0);
   const totalBytes = enabledItems.reduce((s, i) => s + (i.size || 0), 0);
 
   const doMerge = async () => {
-    if (enabledItems.length === 0) {
-      toast('Add at least one file to merge.', { tone: 'error' });
+    if (enabledItems.length < 2) {
+      toast('Add at least two files to merge.', { tone: 'error' });
       return;
     }
     if (compressingId) return;
@@ -417,6 +441,12 @@ export default function PdfMergePage() {
           </div>
         </div>
 
+        <label className="mb-5 block text-sm font-bold">Add from Recent Documents
+          <select className="input mt-2 w-full" value="" onChange={e => addRecent(e.target.value)}>
+            <option value="">Select a saved document…</option>
+            {docs.map(d => <option key={d.id} value={d.id}>{d.title}</option>)}
+          </select>
+        </label>
         {/* Items list */}
         {items.length === 0 ? (
           <EmptyState
@@ -503,9 +533,10 @@ export default function PdfMergePage() {
                       </button>
                     ))}
                   </div>
+                  {estimate && <p role="status" className="mt-3 text-sm font-bold text-primary-700">{estimate.loading ? 'Calculating size…' : estimate.error ? 'Could not estimate size' : `Estimated size for ${estimate.name}: ${formatBytes(estimate.bytes)}`}</p>}
                   <p className="mt-2.5 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-[11px] leading-relaxed text-amber-800">
                     <Info size={13} className="mt-0.5 shrink-0" />
-                    Balanced &amp; Strong turn pages into images to shrink size. Text won’t be selectable afterwards.
+                    Medium &amp; High turn pages into images to shrink size. Text won’t be selectable afterwards.
                   </p>
                 </div>
               )}

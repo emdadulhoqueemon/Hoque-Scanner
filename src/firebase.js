@@ -36,12 +36,13 @@ const env = import.meta.env || {};
 
 /* ↓↓↓  PASTE YOUR FIREBASE PROJECT KEYS HERE  ↓↓↓ */
 export const firebaseConfig = {
-  apiKey: env.VITE_FIREBASE_API_KEY || 'YOUR_API_KEY',
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || 'YOUR_PROJECT_ID.firebaseapp.com',
-  projectId: env.VITE_FIREBASE_PROJECT_ID || 'YOUR_PROJECT_ID',
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || 'YOUR_PROJECT_ID.appspot.com',
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || 'YOUR_SENDER_ID',
-  appId: env.VITE_FIREBASE_APP_ID || 'YOUR_APP_ID',
+  apiKey: env.VITE_FIREBASE_API_KEY || 'AIzaSyBLb7xQ-tBH13NDLlrEvW8P4QG0OuEA1pY',
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || 'hoque-scanner.firebaseapp.com',
+  projectId: env.VITE_FIREBASE_PROJECT_ID || 'hoque-scanner',
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || 'hoque-scanner.firebasestorage.app',
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || '577718109299',
+  appId: env.VITE_FIREBASE_APP_ID || '1:577718109299:web:513f28701358d82c0d1606',
+  measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || 'G-7DZMK7XCSN',
 };
 /* ↑↑↑  PASTE YOUR FIREBASE PROJECT KEYS HERE  ↑↑↑ */
 
@@ -52,10 +53,10 @@ export const isFirebaseConfigured = Object.values(firebaseConfig).every(
 
 // ---- App ---------------------------------------------------------------------
 // Reuse the app instance across Vite hot reloads.
-export const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+export const app = isFirebaseConfigured ? (getApps().length ? getApp() : initializeApp(firebaseConfig)) : null;
 
 // ---- Google Sign-In (Auth) ---------------------------------------------------
-export const auth = getAuth(app);
+export const auth = app ? getAuth(app) : null;
 
 export const googleProvider = new GoogleAuthProvider();
 // Always let the user pick the Google account (no silent auto sign-in).
@@ -76,11 +77,13 @@ function createFirestore(firebaseApp) {
     return getFirestore(firebaseApp);
   }
 }
-export const db = createFirestore(app);
+export const db = app ? createFirestore(app) : null;
 
 // Re-export the SDK functions the sync layer calls, so the rest of the app
 // only ever imports Firebase through this one file.
 export {
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
   signInWithPopup,
   signInWithRedirect,

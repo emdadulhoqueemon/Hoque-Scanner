@@ -98,6 +98,7 @@ export function AppProvider({ children }) {
       const prev = docsRef.current.find((d) => d.id === doc.id) || null;
       const next = {
         ...(prev?.cloudUid ? { cloudUid: prev.cloudUid } : {}),
+        ...(prev ? { starred: !!prev.starred, folder: prev.folder || '', tags: prev.tags || [] } : {}),
         ...doc,
         createdAt: doc.createdAt || prev?.createdAt || now,
         updatedAt: now,

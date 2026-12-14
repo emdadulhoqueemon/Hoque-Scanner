@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { friendlyAuthError, friendlySyncError } from '../lib/cloudCodec.js';
 import { useApp } from './AppStore.jsx';
+import { getMeta, setMeta } from '../lib/db.js';
 
 const CloudContext = createContext(null);
 
@@ -11,7 +12,7 @@ const loadFirebase = () => import('../firebase.js');
 let cloudSyncPromise = null;
 const loadCloudSync = () => {
   if (!cloudSyncPromise) {
-    cloudSyncPromise = import('../lib/cloudSync.js').catch((err) => {
+    cloudSyncPromise = import('../lib/metadataSync.js').catch((err) => {
       cloudSyncPromise = null;
       throw err;
     });
@@ -47,6 +48,12 @@ export function CloudProvider({ children }) {
   const [initError, setInitError] = useState('');
   const [sync, setSync] = useState(baseSync);
   const [busyAuth, setBusyAuth] = useState(false);
+  const [settings, setSettings] = useState({});
+  const settingsRef = useRef({});
+  const settingsTimer = useRef(null);
+  useEffect(() => () => clearTimeout(settingsTimer.current), [user?.uid]);
+  const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine);
+  useEffect(() => { const update = () => setOnline(navigator.onLine); window.addEventListener('online', update); window.addEventListener('offline', update); return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); }; }, []);
   const syncRef = useRef(null);
   const lastToastRef = useRef(0);
   const appRef = useRef(app);
@@ -103,7 +110,7 @@ export function CloudProvider({ children }) {
       if (configured === false) setSync((s) => (s.state === 'connecting' ? { ...s, state: 'unconfigured' } : s));
       return undefined;
     }
-    if (!authReady) return undefined;
+    if (!authReady || !app.loaded) return undefined;
     if (!uid) {
       setSync({ ...baseSync, state: 'signed-out' });
       return undefined;
@@ -115,7 +122,7 @@ export function CloudProvider({ children }) {
     (async () => {
       try {
         const live = appRef.current;
-        const { startCloudSync } = await loadCloudSync();
+        const { startMetadataSync } = await loadCloudSync();
         const onStatus = (patch) => {
           if (stopped) return;
           setSync((prev) => {
@@ -137,18 +144,14 @@ export function CloudProvider({ children }) {
           });
         };
 
-        handle = await startCloudSync(uid, {
+        handle = await startMetadataSync(uid, {
           getLocalDocs: () => live.getDocsSnapshot(),
           loadLocalAssets: (id) => live.loadAssets(id),
           hasLocalAssets: async (id) => Boolean(await live.loadAssets(id)),
           markCloudSynced: (id, u) => live.markCloudSynced(id, u),
           markCloudSkipped: (id, reason) => live.markCloudSkipped(id, reason),
           markCloudRev: (id, rev) => live.markCloudRev(id, rev),
-          applyPull: async (meta, assets, { metadataOnly, cloud } = {}) => {
-            const nextMeta = { ...meta, cloudUid: uid, contentRev: cloud?.contentRev || null };
-            if (!metadataOnly && assets) await live.putRemoteAssets(nextMeta.id, assets);
-            await live.putRemoteDoc(nextMeta);
-          },
+          applyPull: (meta) => live.putRemoteDoc(meta),
           applyRemoteDelete: (id) => live.removeLocalDocSilently(id),
           onStatus,
           onLocalChange: (cb) => live.subscribeLocal(cb),
@@ -163,42 +166,74 @@ export function CloudProvider({ children }) {
       }
     })();
 
-    // Local mutations → schedule a sync pass; deletions become cloud tombstones.
-    const offLocal = appRef.current.subscribeLocal((evt) => {
-      if (!handle) return;
-      if (evt?.type === 'delete' && evt.id) {
-        (async () => {
-          try {
-            setSync((s) => ({ ...s, state: 'syncing', label: 'Removing from cloud…' }));
-            const { pushTombstone } = await loadCloudSync();
-            await pushTombstone(uid, evt.id, evt.updatedAt, evt.changeId);
-            handle?.trigger();
-          } catch (err) {
-            setSync((s) => ({ ...s, state: 'error', error: friendlySyncError(err), label: '' }));
-          }
-        })();
-      } else if (evt?.type === 'wipe') {
-        (async () => {
-          try {
-            const { pushTombstone } = await loadCloudSync();
-            for (const d of evt.docs || []) {
-              await pushTombstone(uid, d.id, d.updatedAt || Date.now(), null).catch(() => {});
-            }
-            handle?.trigger();
-          } catch { /* ignore */ }
-        })();
-      } else {
-        handle.trigger();
-      }
-    });
 
     return () => {
       stopped = true;
       if (syncRef.current === handle) syncRef.current = null;
-      try { offLocal?.(); } catch { /* ignore */ }
       try { handle?.stop(); } catch { /* ignore */ }
     };
-  }, [configured, authReady, uid]);
+  }, [configured, authReady, uid, app.loaded]);
+
+  // Preferences, folder/tag names and an explicitly saved signature are small,
+  // account-scoped records. Never move one account's settings into another.
+  useEffect(() => {
+    let stopped = false, off = null;
+    const key = `cloud-settings:${uid || 'guest'}`;
+    settingsRef.current = {};
+    setSettings({});
+    (async () => {
+      const local = await getMeta(key, {});
+      if (stopped) return;
+      settingsRef.current = local || {}; setSettings(local || {});
+      if (!uid || !configured || !authReady) return;
+      try {
+        const fb = await loadFirebase();
+        if (stopped) return;
+        const ref = fb.doc(fb.db, 'users', uid, 'settings', 'profile');
+        off = fb.onSnapshot(ref, { includeMetadataChanges: true }, async snap => {
+          if (stopped || snap.metadata?.fromCache) return;
+          const remote = snap.exists() ? snap.data() : null;
+          const current = settingsRef.current;
+          if (remote && (remote.updatedAt || 0) > (current.updatedAt || 0)) {
+            settingsRef.current = remote; setSettings(remote); await setMeta(key, remote);
+          } else if ((current.updatedAt || 0) > (remote?.updatedAt || 0)) {
+            fb.setDoc(ref, current).catch(() => {});
+          }
+        }, () => {});
+      } catch { /* local preferences remain available */ }
+    })();
+    return () => { stopped = true; off?.(); };
+  }, [uid, configured, authReady]);
+
+  const updateSettings = useCallback(async (patch) => {
+    const next = { ...settingsRef.current, ...patch, updatedAt: Date.now() };
+    settingsRef.current = next; setSettings(next);
+    await setMeta(`cloud-settings:${uid || 'guest'}`, next);
+    if (uid && configured) {
+      clearTimeout(settingsTimer.current);
+      settingsTimer.current = setTimeout(async () => {
+        try {
+          const fb = await loadFirebase();
+          fb.setDoc(fb.doc(fb.db, 'users', uid, 'settings', 'profile'), next).catch(err => {
+            appRef.current.toast(friendlySyncError(err), { tone: 'error' });
+          });
+        } catch { /* persisted locally; retry on next connection */ }
+      }, 800);
+    }
+  }, [uid, configured]);
+
+  const emailAuth = useCallback(async (email, password, signup = false) => {
+    setBusyAuth(true);
+    try {
+      const fb = await loadFirebase();
+      if (!fb.isFirebaseConfigured) throw new Error('Cloud sign-in is not configured.');
+      await (signup ? fb.createUserWithEmailAndPassword : fb.signInWithEmailAndPassword)(fb.auth, email.trim(), password);
+      return true;
+    } catch (err) {
+      appRef.current.toast(friendlyAuthError(err), { tone: 'error', duration: 6500 });
+      return false;
+    } finally { setBusyAuth(false); }
+  }, []);
 
   /* ---------------- Actions ---------------- */
   const signIn = useCallback(async () => {
@@ -252,13 +287,14 @@ export function CloudProvider({ children }) {
       authReady,
       initError,
       user,
-      sync,
+      sync: !online && user ? { ...sync, state: 'offline', label: 'Offline — changes stay on this device' } : sync,
+      settings, updateSettings, emailAuth,
       busyAuth,
       signIn,
       signOut,
       syncNow,
     }),
-    [configured, authReady, initError, user, sync, busyAuth, signIn, signOut, syncNow],
+    [configured, authReady, initError, user, sync, busyAuth, signIn, signOut, syncNow, settings, updateSettings, emailAuth, online],
   );
 
   return <CloudContext.Provider value={value}>{children}</CloudContext.Provider>;

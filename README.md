@@ -1,91 +1,40 @@
 # Hoque Scanner
 
-Ad-free, watermark-free document & ID card scanner that runs entirely in your browser.
-Crop, filter, and export razor-sharp PDFs — with optional real-time cloud sync via **Google Sign-In + Firebase Firestore**.
+An ad-free, watermark-free scanner and PDF toolkit. Scanning, editing and PDFs work locally without an account.
 
-## Features
-
-- **Document scan** — multi-page capture, 4-corner crop, filters (Magic Color, B&W, Grayscale, Original…), brightness/contrast/sharpness, rotate, reorder, export to PDF.
-- **ID card** — front & back capture, A4 / A5 / stacked layouts, one-tap ID card PDF (exact ID-1 proportions).
-- **PDF tools** — merge PDFs, compress PDFs, extract pages.
-- **Works offline** — every document is stored in IndexedDB in your browser; no account needed.
-- **Optional Google cloud sync** — sign in with Google to mirror your library to Firestore in real time across phones and computers. Signed out, nothing ever leaves the device.
-- **Smart image compression** — each synced page is auto-compressed to a crisp high-resolution WebP/JPEG (~150–220 KB) so multi-page assignments and front/back ID cards stay well inside Firestore limits while remaining sharp when zoomed or exported to PDF.
-
-## Run locally
+## Run
 
 ```bash
 npm install
-npm run dev       # http://localhost:5173
-npm run build     # production build → dist/
-npm run preview   # serve the production build
-npm test          # unit tests (vitest)
+npm run dev
+npm test
+npm run build
 ```
 
-## Enable Google Sign-In & real-time sync (Firebase)
+## Optional Firebase sign-in and metadata sync
 
-Cloud sync is **optional**. Until you add Firebase keys, the app runs local-only and the header pill links to the Profile page.
+The supplied Hoque Scanner Firebase web configuration is the direct fallback in `src/firebase.js` (re-exported from `src/lib/firebase.js`). Override it with `VITE_FIREBASE_*` variables in `.env.local`; see `.env.example`. Firebase web configuration is public, not a secret: access control depends on Authentication and Firestore rules. Analytics is not initialized.
 
-1. **Create a project** at <https://console.firebase.google.com> (the free Spark plan is plenty).
-2. **Add a web app** (`</>` icon) and copy the config object it shows.
-3. **Paste your keys** into `firebaseConfig` in [`src/firebase.js`](src/firebase.js) (replace the `YOUR_*` placeholders):
-   ```js
-   const firebaseConfig = {
-     apiKey: '…',
-     authDomain: 'your-project.firebaseapp.com',
-     projectId: 'your-project',
-     storageBucket: 'your-project.appspot.com',
-     messagingSenderId: '…',
-     appId: '…',
-   };
-   ```
-   Prefer not to commit keys? Copy `.env.example` to `.env.local` and fill in the `VITE_FIREBASE_*` variables instead — they override the placeholders. (Firebase web config values are not secrets; Firestore security rules protect the data.)
-4. **Enable Google sign-in**: Firebase Console → *Build → Authentication → Sign-in method → Google → Enable* (choose a support email).
-5. **Create the database**: *Build → Firestore Database → Create database* (production mode).
-6. **Authorize your domains**: *Authentication → Settings → Authorized domains* → add `localhost` (usually already there) and your deployed domain.
-7. **Publish the security rules**: open [`firestore.rules`](firestore.rules) and paste it under *Firestore Database → Rules → Publish*. Each user can only read/write `users/{uid}/…`.
+In the Firebase console:
 
-Restart `npm run dev` after editing the keys and click **Sign in with Google** in the header or on the Profile page.
+1. Enable **Google** and **Email/Password** under Authentication → Sign-in method.
+2. Add the deployed host (and localhost for development) under Authentication → Settings → Authorized domains.
+3. Create a Firestore database, then publish `firestore.rules` from this repository.
 
-### How sync works
+Use the header account button to sign in, create an email account, or stay in guest mode. Preferences, folder and tag names, explicitly saved signatures, document titles, page counts, stars and small thumbnails sync under `users/{uid}/settings/profile` and `users/{uid}/documents/{id}`. Use the edit-details action in Files for a document's folder, tags and starred status. A saved signature is optional and is synced as an image; don't save one if you don't want it stored in Firestore. Settings are scoped to the current account or to guest mode.
 
-- **First sign-in merges automatically.** Local documents without an account owner are uploaded; documents from your other devices are downloaded. Conflict resolution is last-writer-wins on `updatedAt` (ties broken by `changeId`).
-- **Real-time.** An `onSnapshot` listener on `users/{uid}/documents` pushes remote changes to the device instantly and debounces local edits (~0.4 s) into uploads. Firestore's IndexedDB cache keeps working offline and flushes when you're back online.
-- **Deletes propagate** through tombstones (purged after 30 days). Deleting locally while signed in removes the cloud copy; deleting on one device removes it on the others. *Undo* during the toast resurrects it.
-- **Data layout**:
-  ```
-  users/{uid}/documents/{docId}          metadata (kind, title, updatedAt, changeId, contentRev, …)
-  users/{uid}/documents/{docId}/pages/{pageId}   one compressed page image (≥~150–220 KB WebP/JPEG)
-  users/{uid}/documents/{docId}/chunks/{i}       PDF blobs split into 500 KB slices
-  ```
-- **Only changed pages upload.** Each page stores a `rev`; unchanged pages are skipped, and `contentRev` lets other devices skip downloads when only the title or PDF settings changed.
-- **PDF blobs over 7.5 MB stay local-only** (`cloudSkipReason: 'too-large'`) so they never hit Firestore's document limits.
-- **Large documents**: a scan or ID card lives as metadata + individual page documents, so each Firestore write stays tiny (~≤220 KB) and multi-page assignments or front/back ID cards sync without ever approaching the 1 MiB document limit.
+**Cloud sync is not a file backup:** raw scans, ID images and PDFs stay in local IndexedDB. A document from another device may appear as metadata and a thumbnail, but its pages cannot be opened or exported on this device unless the originals are available locally. Export a backup before clearing browser data or switching devices. Metadata changes use timestamps for conflict resolution; local edits remain available offline and reconcile after reconnecting. A remote deletion does not delete originals already stored on another device.
+
+Earlier versions uploaded compressed pages and PDF chunks to Firestore. This version neither uploads nor downloads them, and the new rules deny new writes to those subcollections; **existing cloud blobs are not automatically deleted**. Review and delete any legacy `pages` or `chunks` in the Firebase console if no longer needed. Deploy rules before enabling production access.
 
 ## Privacy
 
-- Image processing (crop, filters, PDF building) happens in your browser with a canvas engine + Web Worker.
-- No ads, no watermarks, no trackers.
-- When signed out, nothing leaves your device. When signed in, only your own compressed pages are written to your own Firebase project under `users/{uid}/`.
+Image processing happens in your browser. Sign-in is optional; when signed in, the metadata, thumbnails and saved signature described above are sent to Firestore. There are no ads or watermarks. Firebase Authentication and Firestore require network access for cloud operations; local tools continue working offline.
 
-## Tech
+### PDF toolkit
 
-React 19 · Vite · Tailwind CSS · pdf-lib / jsPDF / pdf.js · IndexedDB (custom store) · Firebase Auth + Cloud Firestore · Vitest.
+Open **Tools → Enhance & Sign PDF** to drop in a PDF or choose a saved scan, ID card or PDF. Crystal Clear and B&W rebuild every page as an image (so text is no longer selectable). Draw a signature or upload an image, then drag it on the preview and adjust its size; it is added to the selected page in the downloaded PDF. The original remains unchanged. Saved scans and ID cards also have a signing shortcut in their editors.
 
-## Project structure
+**PDF Merge & Compress** accepts local PDFs/images and saved documents. Add at least two files to merge; choose Low (structural/lossless), Medium or High to compress a PDF. Medium and High rasterize the pages and can remove selectable text. The size preview is calculated locally for the first selected PDF and may be larger than the input. All PDF processing is performed in the browser.
 
-```
-src/
-  firebase.js                Firebase config + Auth/Firestore initialisation
-  lib/
-    cloudCodec.js            pure sync planning, metadata codec, base64/chunk helpers
-    cloudImage.js            WebP/JPEG compression (~150–220 KB per page)
-    cloudSync.js             Firestore push / pull / real-time sync loop
-    engine.js, image.js, pipeline.js, quad.js, coords.js, ingest.js, pdf.js, pdfTools.js, renderer.js, docActions.js
-  store/
-    AppStore.jsx             local library (IndexedDB) + events
-    CloudSyncProvider.jsx    auth state, sign-in/out, sync orchestration
-  components/  pages/
-tests/                       vitest unit tests (engine, pdf, coords, cloudCodec)
-firestore.rules              security rules to paste into the Firebase console
-```
+The app includes a web manifest, install icons and a production service worker. Install it from a compatible browser's menu; previously visited assets are cached for offline use. The mobile camera option requests the rear camera, subject to the device and browser.

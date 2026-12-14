@@ -23,6 +23,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useApp } from '../store/AppStore.jsx';
+import { useCloud } from '../store/CloudSyncProvider.jsx';
 import { getDocMeta } from '../lib/db.js';
 import { hydrateCloudPage } from '../lib/cloudCodec.js';
 import CropStage from '../components/CropStage.jsx';
@@ -47,12 +48,13 @@ const CARD_PREVIEW_EDGE = 1400;
 export default function IdCardPage() {
   const navigate = useNavigate();
   const { saveDoc, saveAssets, loadAssets, toast } = useApp();
+  const { settings } = useCloud();
 
   const [step, setStep] = useState(0);
   const [front, setFront] = useState(null); // page draft or null
   const [back, setBack] = useState(null);
   const [layout, setLayout] = useState('stacked');
-  const [filter, setFilter] = useState('magic');
+  const [filter, setFilter] = useState(settings.defaultFilter || 'magic');
   const [adjust, setAdjust] = useState({ brightness: 0, contrast: 0, sharpness: 0 });
   const [preview, setPreview] = useState(null); // {dataUrl, width, height}
   const [sheetPreview, setSheetPreview] = useState(null);
@@ -422,6 +424,7 @@ export default function IdCardPage() {
         </div>
       </header>
 
+      {docId && <div className="mx-auto w-full max-w-5xl px-4 pt-3"><button className="btn-white" disabled={dirty} title={dirty ? 'Save changes first' : 'Sign saved ID card'} onClick={() => navigate(`/pdf/studio?doc=${encodeURIComponent(docId)}`)}>Sign saved ID card PDF</button>{dirty && <span className="ml-2 text-xs">Save changes first</span>}</div>}
       {/* Body */}
       <div className="mx-auto w-full max-w-5xl flex-1 px-3 pb-36 pt-4 sm:px-4 md:pb-10">
         {/* ---------- Step 0/1: upload + crop ---------- */}

@@ -151,6 +151,7 @@ export default function ProfilePage() {
 
       <div className="mb-4" data-testid="account-section">
         <AccountCard />
+        <PreferencesCard />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
@@ -182,8 +183,8 @@ export default function ProfilePage() {
             <button type="button" className="btn-white justify-start px-4 py-3 text-left" onClick={goCloud} data-testid="gmail-backup-btn">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600"><CloudCheck size={17} /></span>
               <span className="min-w-0">
-                <span className="block text-[13px] font-bold text-ink">Google cloud sync</span>
-                <span className="block text-[11px] font-medium text-ink-400">{cloud.user ? `${cloud.sync.state === 'synced' ? 'Synced' : cloud.sync.state === 'error' ? 'Paused' : 'Syncing…'} · PC ↔ phone` : 'Real-time backup across devices'}</span>
+                <span className="block text-[13px] font-bold text-ink">Cloud metadata sync</span>
+                <span className="block text-[11px] font-medium text-ink-400">{cloud.user ? `${cloud.sync.state === 'synced' ? 'Synced' : cloud.sync.state === 'error' ? 'Paused' : 'Syncing…'} · PC ↔ phone` : 'Optional metadata sync'}</span>
               </span>
             </button>
           </div>
@@ -230,7 +231,7 @@ export default function ProfilePage() {
             {[
               { icon: Lock, title: 'Processing stays on-device', desc: 'Crop, filters and PDF export run in your browser with a custom canvas engine + Web Worker.' },
               { icon: Sparkles, title: 'No ads, no watermarks', desc: 'Every PDF you export is completely clean — forever.' },
-              { icon: CircleUserRound, title: 'Your cloud, your keys', desc: 'Optional Google sign-in stores compressed pages in your own Firebase project — sign out any time.' },
+              { icon: CircleUserRound, title: 'Your cloud, your keys', desc: 'Optional sign-in syncs metadata and thumbnails. Original files remain on this device.' },
             ].map((p) => (
               <li key={p.title} className="flex items-start gap-2.5">
                 <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary"><p.icon size={14} /></span>
@@ -278,7 +279,7 @@ export default function ProfilePage() {
       <ConfirmDialog
         open={wipeOpen}
         title="Clear all scanner data?"
-        message={`This permanently deletes ${docs.length} document${docs.length === 1 ? '' : 's'} and every stored page from this browser${cloud.user ? ' — and from your synced Google cloud library' : ''}. Download a backup first if you need them.`}
+        message={`This permanently deletes ${docs.length} document${docs.length === 1 ? '' : 's'} and every stored page from this browser${cloud.user ? ' — and their metadata from your cloud library' : ''}. Download a backup first if you need them.`}
         confirmLabel={wiping ? 'Clearing…' : 'Delete everything'}
         danger
         busy={wiping}
@@ -288,4 +289,15 @@ export default function ProfilePage() {
 
     </div>
   );
+}
+
+function PreferencesCard() {
+  const { settings, updateSettings } = useCloud();
+  return <section className="card mt-4 p-5">
+    <h2 className="font-extrabold">Preferences &amp; organization</h2>
+    <p className="mt-1 text-xs text-ink-500">Saved locally and synced to your account when signed in.</p>
+    <label className="mt-3 block text-sm font-bold">Default scan filter<select className="input mt-1 w-full" value={settings.defaultFilter || 'magic'} onChange={e => updateSettings({ defaultFilter: e.target.value })}><option value="magic">Crystal Clear</option><option value="bw">B&amp;W Document</option><option value="gray">Grayscale</option><option value="original">Original</option></select></label>
+    <label className="mt-3 block text-sm font-bold">Custom folders (comma separated)<input className="input mt-1 w-full" maxLength={1000} value={settings.folders || ''} onChange={e => updateSettings({ folders: e.target.value })} /></label>
+    <label className="mt-3 block text-sm font-bold">Custom tags (comma separated)<input className="input mt-1 w-full" maxLength={1000} value={settings.tags || ''} onChange={e => updateSettings({ tags: e.target.value })} /></label>
+  </section>;
 }

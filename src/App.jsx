@@ -5,6 +5,7 @@ import { CloudProvider } from './store/CloudSyncProvider.jsx';
 import { ImportProvider } from './store/ImportContext.jsx';
 import AppShell from './components/Layout.jsx';
 import { ToastHost, Spinner } from './components/ui.jsx';
+import { AccountModalHost } from './components/CloudUi.jsx';
 import { warmWorkers } from './lib/workerPool.js';
 
 import HomePage from './pages/HomePage.jsx';
@@ -16,6 +17,7 @@ import ProfilePage from './pages/ProfilePage.jsx';
 const ScannerPage = lazy(() => import('./pages/ScannerPage.jsx'));
 const IdCardPage = lazy(() => import('./pages/IdCardPage.jsx'));
 const DocumentPage = lazy(() => import('./pages/DocumentPage.jsx'));
+const PdfStudioPage = lazy(() => import('./pages/PdfStudioPage.jsx'));
 const PdfMergePage = lazy(() => import('./pages/PdfMergePage.jsx'));
 
 // Warm up the processing worker pool after first paint.
@@ -74,8 +76,10 @@ function RoutedApp() {
             </Suspense>
           }
         />
+        <Route path="/pdf/studio" element={<Suspense fallback={<PageLoader />}><PdfStudioPage /></Suspense>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <AccountModalHost />
       <ToastHost toasts={toasts} onDismiss={dismissToast} />
     </>
   );

@@ -25,7 +25,7 @@ function SidebarAccount() {
     return (
       <button
         type="button"
-        onClick={signIn}
+        onClick={() => window.dispatchEvent(new Event('open-account'))}
         disabled={busyAuth}
         className="mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-ink-100 bg-white px-3 py-2.5 text-left shadow-soft transition-colors hover:border-primary-200 hover:bg-primary-50/60 disabled:opacity-70"
         data-testid="sidebar-signin"
@@ -33,18 +33,18 @@ function SidebarAccount() {
       >
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink-50"><GoogleMark size={16} /></span>
         <span className="min-w-0 leading-tight">
-          <span className="block text-[12.5px] font-bold text-ink">Sign in with Google</span>
+          <span className="block text-[12.5px] font-bold text-ink">Sync to Cloud</span>
           <span className="block text-[10.5px] font-medium text-ink-400">Sync PC ↔ mobile</span>
         </span>
       </button>
     );
   }
   const syncing = sync.state === 'syncing' || sync.state === 'connecting';
-  const error = sync.state === 'error';
+  const error = sync.state === 'error' || sync.state === 'offline';
   return (
     <button
       type="button"
-      onClick={() => navigate('/profile')}
+      onClick={() => window.dispatchEvent(new Event('open-account'))}
       className="mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-ink-100 bg-white px-3 py-2.5 text-left shadow-soft transition-colors hover:border-primary-200 hover:bg-primary-50/60"
       data-testid="sidebar-account"
       title="Cloud sync — open Profile"
@@ -53,7 +53,7 @@ function SidebarAccount() {
       <span className="min-w-0 flex-1 leading-tight">
         <span className="block truncate text-[12.5px] font-bold text-ink">{user.displayName || user.email}</span>
         <span className={cn('flex items-center gap-1 text-[10.5px] font-semibold', error ? 'text-amber-600' : 'text-primary-600')}>
-          <CloudCheck size={11} /> {syncing ? 'Syncing…' : error ? 'Sync paused' : 'Synced'}
+          <CloudCheck size={11} /> {syncing ? 'Syncing…' : sync.state === 'offline' ? 'Offline' : error ? 'Sync paused' : 'Synced'}
         </span>
       </span>
     </button>
@@ -194,7 +194,7 @@ function MobileAccountChip() {
     return (
       <button
         type="button"
-        onClick={signIn}
+        onClick={() => window.dispatchEvent(new Event('open-account'))}
         disabled={busyAuth}
         className="inline-flex items-center gap-1.5 rounded-full border border-ink-200 bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-ink shadow-soft disabled:opacity-60"
         data-testid="mobile-signin"
@@ -205,9 +205,9 @@ function MobileAccountChip() {
   }
   const syncing = sync.state === 'syncing' || sync.state === 'connecting';
   return (
-    <button type="button" onClick={() => navigate('/profile')} className="inline-flex items-center gap-1.5" aria-label="Cloud sync status" data-testid="mobile-account">
+    <button type="button" onClick={() => window.dispatchEvent(new Event('open-account'))} className="inline-flex items-center gap-1.5" aria-label="Cloud sync status" data-testid="mobile-account">
       <span className={cn('flex items-center gap-1 text-[10.5px] font-bold', sync.state === 'error' ? 'text-amber-600' : 'text-primary-600')}>
-        <CloudCheck size={12} /> {syncing ? 'Syncing…' : sync.state === 'error' ? 'Paused' : 'Synced'}
+        <CloudCheck size={12} /> {syncing ? 'Syncing…' : sync.state === 'offline' ? 'Offline' : sync.state === 'error' ? 'Paused' : 'Synced'}
       </span>
       <UserAvatar user={user} size={30} />
     </button>

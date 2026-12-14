@@ -23,6 +23,9 @@ export default function FilesPage() {
   const [view, setView] = useState('list');
   const [renaming, setRenaming] = useState(null);
   const [renameValue, setRenameValue] = useState('');
+  const [folderValue, setFolderValue] = useState('');
+  const [tagsValue, setTagsValue] = useState('');
+  const [starValue, setStarValue] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [busyId, setBusyId] = useState(null);
 
@@ -31,7 +34,7 @@ export default function FilesPage() {
     let list = docs.filter((d) => {
       if (kind !== 'all' && d.kind !== kind) return false;
       if (!q) return true;
-      return (d.title || '').toLowerCase().includes(q) || (DOC_KINDS[d.kind] || '').toLowerCase().includes(q);
+      return (d.title || '').toLowerCase().includes(q) || (DOC_KINDS[d.kind] || '').toLowerCase().includes(q) || (d.folder || '').toLowerCase().includes(q) || (d.tags || []).join(' ').toLowerCase().includes(q);
     });
     if (sort === 'name') list = [...list].sort((a, b) => (a.title || '').localeCompare(b.title || ''));
     else if (sort === 'pages') list = [...list].sort((a, b) => (b.pageCount || 0) - (a.pageCount || 0));
@@ -72,9 +75,7 @@ export default function FilesPage() {
     if (!renaming) return;
     const title = renameValue.trim() || renaming.title;
     setRenaming(null);
-    if (title !== renaming.title) {
-      try { await updateDoc(renaming.id, { title }); } catch { /* handled */ }
-    }
+    try { await updateDoc(renaming.id, { title, folder: folderValue.trim(), tags: tagsValue.split(',').map(t => t.trim()).filter(Boolean).slice(0, 50), starred: starValue }); } catch { /* handled */ }
   };
 
   const confirmDelete = async () => {
@@ -90,7 +91,7 @@ export default function FilesPage() {
         <div>
           <h1 className="text-[22px] font-extrabold tracking-tight text-ink md:text-[26px]">My Files</h1>
           <p className="mt-0.5 text-sm text-ink-500">
-            {docs.length} document{docs.length === 1 ? '' : 's'} stored on this device
+            {docs.length} document{docs.length === 1 ? '' : 's'} in your library
           </p>
         </div>
         <button type="button" className="btn-primary" onClick={() => navigate('/scan')}>
@@ -185,7 +186,7 @@ export default function FilesPage() {
                           doc={doc}
                           busy={busyId === doc.id}
                           onView={() => navigate(`/doc/${doc.id}`)}
-                          onRename={() => { setRenaming(doc); setRenameValue(doc.title || ''); }}
+                          onRename={() => { setRenaming(doc); setRenameValue(doc.title || ''); setFolderValue(doc.folder || ''); setTagsValue((doc.tags || []).join(', ')); setStarValue(!!doc.starred); }}
                           onDownload={() => download(doc)}
                           onDelete={() => setPendingDelete(doc)}
                         />
@@ -202,7 +203,7 @@ export default function FilesPage() {
                     doc={doc}
                     busy={busyId === doc.id}
                     onView={() => navigate(`/doc/${doc.id}`)}
-                    onRename={() => { setRenaming(doc); setRenameValue(doc.title || ''); }}
+                    onRename={() => { setRenaming(doc); setRenameValue(doc.title || ''); setFolderValue(doc.folder || ''); setTagsValue((doc.tags || []).join(', ')); setStarValue(!!doc.starred); }}
                     onDownload={() => download(doc)}
                     onDelete={() => setPendingDelete(doc)}
                   />
@@ -218,7 +219,7 @@ export default function FilesPage() {
               doc={doc}
               busy={busyId === doc.id}
               onView={() => navigate(`/doc/${doc.id}`)}
-              onRename={() => { setRenaming(doc); setRenameValue(doc.title || ''); }}
+              onRename={() => { setRenaming(doc); setRenameValue(doc.title || ''); setFolderValue(doc.folder || ''); setTagsValue((doc.tags || []).join(', ')); setStarValue(!!doc.starred); }}
               onDownload={() => download(doc)}
               onDelete={() => setPendingDelete(doc)}
             />
@@ -229,12 +230,12 @@ export default function FilesPage() {
       <Modal
         open={Boolean(renaming)}
         onClose={() => setRenaming(null)}
-        title="Rename document"
+        title="Edit document details"
         size="sm"
         footer={
           <div className="flex gap-2">
             <button type="button" className="btn-white flex-1" onClick={() => setRenaming(null)}>Cancel</button>
-            <button type="button" className="btn-primary flex-1" onClick={confirmRename}><Check size={17} /> Save name</button>
+            <button type="button" className="btn-primary flex-1" onClick={confirmRename}><Check size={17} /> Save details</button>
           </div>
         }
       >
@@ -248,6 +249,9 @@ export default function FilesPage() {
           onChange={(e) => setRenameValue(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') confirmRename(); }}
         />
+        <label className="mt-3 block text-xs font-bold">Folder<input className="input mt-1 w-full" value={folderValue} maxLength={200} onChange={e => setFolderValue(e.target.value)} /></label>
+        <label className="mt-3 block text-xs font-bold">Tags (comma separated)<input className="input mt-1 w-full" value={tagsValue} maxLength={1000} onChange={e => setTagsValue(e.target.value)} /></label>
+        <label className="mt-3 flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={starValue} onChange={e => setStarValue(e.target.checked)} /> Starred</label>
       </Modal>
 
       <ConfirmDialog

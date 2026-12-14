@@ -37,6 +37,7 @@ import {
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useApp } from '../store/AppStore.jsx';
+import { useCloud } from '../store/CloudSyncProvider.jsx';
 import { getDocMeta } from '../lib/db.js';
 import { hydrateCloudPage } from '../lib/cloudCodec.js';
 import { useImportQueue } from '../store/ImportContext.jsx';
@@ -56,6 +57,7 @@ const PREVIEW_EDGE = 1200;
 export default function ScannerPage() {
   const navigate = useNavigate();
   const { saveDoc, saveAssets, loadAssets, toast } = useApp();
+  const { settings } = useCloud();
   const { consumeImport } = useImportQueue();
 
   const [pages, setPages] = useState([]);
@@ -110,7 +112,7 @@ export default function ScannerPage() {
           if (queued?.files?.length) {
             const { pages: newPages, errors } = await ingestImageFiles(
               queued.files.slice(0, MAX_BATCH_FILES),
-              { filter: queued.filter || 'magic' },
+              { filter: queued.filter || settings.defaultFilter || 'magic' },
               (done, total) => setBusyMsg(`Reading image ${done} of ${total}…`),
             );
             if (errors.length) toast(errors[0] + (errors.length > 1 ? ` (+${errors.length - 1} more)` : ''), { tone: 'error', duration: 5000 });
@@ -284,7 +286,7 @@ export default function ScannerPage() {
       return;
     }
     setBusyMsg('Adding pages…');
-    const { pages: added, errors } = await ingestImageFiles(files.slice(0, MAX_BATCH_FILES), { filter: activePage?.filter || 'magic' }, (done, total) =>
+    const { pages: added, errors } = await ingestImageFiles(files.slice(0, MAX_BATCH_FILES), { filter: activePage?.filter || settings.defaultFilter || 'magic' }, (done, total) =>
       setBusyMsg(`Reading image ${done} of ${total}…`),
     );
     setBusyMsg('');
@@ -794,6 +796,7 @@ export default function ScannerPage() {
         </div>
       </div>
 
+      {docId && <div className="fixed bottom-20 right-3 z-20"><button className="btn-white shadow-card" disabled={dirty} title={dirty ? 'Save changes first' : 'Sign saved scan'} onClick={() => navigate(`/pdf/studio?doc=${encodeURIComponent(docId)}`)}>Sign saved scan</button></div>}
       {/* Hidden file inputs */}
       <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} data-testid="scan-file-input" />
       <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />

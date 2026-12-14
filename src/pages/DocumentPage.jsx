@@ -372,7 +372,7 @@ export default function DocumentPage() {
       <EmptyState
         icon={<FileText size={26} />}
         title="Pages are missing"
-        description="The stored pages for this document could not be found on this device."
+        description="Only the document metadata may be synced. Original pages and PDFs stay on the device where they were saved and are not backed up to the cloud."
         action={<button type="button" className="btn-primary" onClick={() => navigate('/files')}>Back to Files</button>}
       />
     );

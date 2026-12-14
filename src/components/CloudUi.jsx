@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CloudCheck, CloudOff, CloudUpload, LogOut, RefreshCw, AlertTriangle, Settings2 } from 'lucide-react';
 import { useCloud } from '../store/CloudSyncProvider.jsx';
-import { Spinner } from './ui.jsx';
+import { Spinner, Modal } from './ui.jsx';
 import { cn, formatDate } from '../lib/utils.js';
 
 /* ------------------------------------------------------------------ */
@@ -95,7 +96,7 @@ export function HeaderSyncButton() {
     return (
       <button
         type="button"
-        onClick={() => navigate('/profile')}
+        onClick={() => window.dispatchEvent(new Event('open-account'))}
         data-testid="sync-pill"
         title="Cloud sync is not set up yet — open Profile to add your Firebase keys"
         className="group inline-flex items-center gap-2 rounded-full border border-primary-200 bg-primary-50 py-1.5 pl-2 pr-3.5 text-left transition-colors hover:bg-primary-100"
@@ -115,7 +116,7 @@ export function HeaderSyncButton() {
     return (
       <button
         type="button"
-        onClick={signIn}
+        onClick={() => window.dispatchEvent(new Event('open-account'))}
         disabled={busyAuth}
         data-testid="sync-pill"
         title="Sign in with Google to sync documents between your PC and phone"
@@ -125,19 +126,19 @@ export function HeaderSyncButton() {
           {busyAuth ? <Spinner size={15} className="text-primary" /> : <GoogleMark size={15} />}
         </span>
         <span className="leading-tight">
-          <span className="block text-[12px] font-bold text-primary-800">{busyAuth ? 'Signing in…' : 'Sign in with Google'}</span>
-          <span className="block text-[10.5px] font-medium text-primary-700/70">Sync across PC &amp; phone</span>
+          <span className="block text-[12px] font-bold text-primary-800">{busyAuth ? 'Signing in…' : 'Sync to Cloud'}</span>
+          <span className="block text-[10.5px] font-medium text-primary-700/70">Local only · optional sign in</span>
         </span>
       </button>
     );
   }
 
   const syncing = sync.state === 'syncing' || sync.state === 'connecting';
-  const error = sync.state === 'error';
+  const error = sync.state === 'error' || sync.state === 'offline';
   return (
     <button
       type="button"
-      onClick={() => navigate('/profile')}
+      onClick={() => window.dispatchEvent(new Event('open-account'))}
       data-testid="sync-pill"
       title="Cloud sync status — open Profile for details"
       className="group inline-flex items-center gap-2 rounded-full border border-primary-200 bg-primary-50 py-1.5 pl-1.5 pr-3.5 text-left transition-colors hover:bg-primary-100"
@@ -146,7 +147,7 @@ export function HeaderSyncButton() {
       <span className="leading-tight">
         <span className="flex items-center gap-1.5 text-[12px] font-bold text-primary-800">
           {syncing ? <Spinner size={12} className="text-primary" /> : error ? <AlertTriangle size={12} className="text-amber-500" /> : <CloudCheck size={13} className="text-primary" />}
-          {syncing ? 'Syncing…' : error ? 'Sync paused' : 'Synced'}
+          {syncing ? 'Syncing…' : sync.state === 'offline' ? 'Offline' : error ? 'Sync paused' : 'Synced'}
         </span>
         <span className="block max-w-[150px] truncate text-[10.5px] font-medium text-primary-700/70">{user.displayName || user.email}</span>
       </span>
@@ -216,20 +217,21 @@ export function AccountCard() {
           <div className="min-w-0 flex-1">
             <h2 className="text-[16px] font-extrabold text-ink">Sync across your devices</h2>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-500">
-              Sign in with Google to back up your scanned documents and ID cards to Cloud Firestore. They appear on your PC, phone and tablet in real time — still ad-free, still zero watermarks.
+              Sign in to sync metadata, thumbnails, preferences and saved signatures. Original PDFs and images stay on this device and are not backed up.
             </p>
           </div>
         </div>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
           <GoogleSignInButton />
-          <span className="text-[12px] leading-relaxed text-ink-400">Your local documents stay on this device and are uploaded once you sign in. Sign out any time — nothing is deleted.</span>
+          <span className="text-[12px] leading-relaxed text-ink-400">Guest mode remains available. Only lightweight metadata is synced; files stay on this device.</span>
         </div>
+        <EmailAuthForm />
         {initError && <p className="mt-3 text-[12px] font-semibold text-rose-600">{initError}</p>}
       </section>
     );
   }
 
-  const error = sync.state === 'error';
+  const error = sync.state === 'error' || sync.state === 'offline';
   const ok = sync.state === 'synced';
   const stats = sync.stats;
 
@@ -239,7 +241,7 @@ export function AccountCard() {
         <UserAvatar user={user} size={52} className="ring-4 ring-primary-50" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="max-w-full truncate text-[16px] font-extrabold text-ink" data-testid="account-name">{user.displayName || 'Google user'}</h2>
+            <h2 className="max-w-full truncate text-[16px] font-extrabold text-ink" data-testid="account-name">{user.displayName || user.email || 'Account'}</h2>
             <span
               data-testid="sync-status"
               className={cn(
@@ -248,7 +250,7 @@ export function AccountCard() {
               )}
             >
               {syncing ? <Spinner size={12} /> : ok ? <CloudCheck size={12} /> : error ? <CloudOff size={12} /> : <CloudUpload size={12} />}
-              {syncing ? 'Syncing…' : ok ? 'Synced' : error ? 'Sync paused' : 'Connecting…'}
+              {syncing ? 'Syncing…' : ok ? 'Synced' : sync.state === 'offline' ? 'Offline' : error ? 'Sync paused' : 'Connecting…'}
             </span>
           </div>
           <p className="mt-0.5 truncate text-[13px] text-ink-500" data-testid="account-email">{user.email}</p>
@@ -287,8 +289,27 @@ export function AccountCard() {
       </div>
 
       <p className="mt-3 text-[11.5px] leading-relaxed text-ink-400">
-        New scans and ID cards upload automatically in the background (pages are compressed to ~150–220 KB each). Renames, PDF settings and deletions sync too.
+        Only metadata, thumbnails and saved settings sync. Original scans, ID images and PDFs remain on this device; cloud sync is not a file backup.
       </p>
     </section>
   );
+}
+
+function EmailAuthForm() {
+  const { emailAuth, busyAuth } = useCloud();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [signup, setSignup] = useState(false);
+  return <form className="mt-4 grid gap-2 rounded-xl bg-ink-50 p-3" onSubmit={async e => { e.preventDefault(); if (await emailAuth(email, password, signup)) setPassword(''); }}>
+    <p className="text-sm font-bold">{signup ? 'Create an email account' : 'Sign in with email'}</p>
+    <label className="text-xs font-bold">Email<input className="input mt-1 w-full" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+    <label className="text-xs font-bold">Password<input className="input mt-1 w-full" type="password" autoComplete={signup ? 'new-password' : 'current-password'} required minLength={6} value={password} onChange={e => setPassword(e.target.value)} /></label>
+    <div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={busyAuth} type="submit">{signup ? 'Create account' : 'Sign in'}</button><button type="button" className="btn-white" onClick={() => setSignup(!signup)}>{signup ? 'Already have an account?' : 'Create account'}</button></div>
+  </form>;
+}
+
+export function AccountModalHost() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { const show = () => setOpen(true); window.addEventListener('open-account', show); return () => window.removeEventListener('open-account', show); }, []);
+  return <Modal open={open} onClose={() => setOpen(false)} title="Account & cloud sync"><AccountCard /></Modal>;
 }

@@ -11,6 +11,7 @@ import {
   Contrast,
   Grid2x2,
   Minimize2,
+  PenLine,
   FileDown,
 } from 'lucide-react';
 import { useImportQueue } from '../store/ImportContext.jsx';
@@ -35,6 +36,7 @@ const TOOLS = [
     tint: 'from-sky-400 to-blue-600',
     soft: 'bg-sky-50 text-sky-700',
   },
+  { id: 'studio', title: 'Enhance & Sign PDF', desc: 'Clean dark PDF pages and place a drawn or uploaded signature on any page.', icon: PenLine, to: '/pdf/studio', tint: 'from-violet-400 to-purple-600' },
   {
     id: 'merge',
     title: 'PDF Merge & Compress',
