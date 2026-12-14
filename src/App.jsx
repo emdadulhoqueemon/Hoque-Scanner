@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider, useApp } from './store/AppStore.jsx';
+import { CloudProvider } from './store/CloudSyncProvider.jsx';
 import { ImportProvider } from './store/ImportContext.jsx';
 import AppShell from './components/Layout.jsx';
 import { ToastHost, Spinner } from './components/ui.jsx';
@@ -84,9 +85,11 @@ export default function App() {
   return (
     <HashRouter>
       <AppProvider>
-        <ImportProvider>
-          <RoutedApp />
-        </ImportProvider>
+        <CloudProvider>
+          <ImportProvider>
+            <RoutedApp />
+          </ImportProvider>
+        </CloudProvider>
       </AppProvider>
     </HashRouter>
   );

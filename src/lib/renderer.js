@@ -11,6 +11,7 @@ import { enhanceBufferAsync, warpBufferAsync } from './workerPool.js';
 import { enhanceImage } from './engine.js';
 import { dataURLToCanvas, makeCanvas, ctx2d, canvasToDataURL } from './image.js';
 import { ID_CARD, JPEG_QUALITY } from './constants.js';
+import { isHydratedCloudPage } from './cloudCodec.js';
 
 const sourceCache = new Map(); // dataUrl -> Promise<{canvas, imageData}>
 const warpCache = new Map(); // key -> {data, width, height}
@@ -127,6 +128,19 @@ export async function renderPageRecipe(
   page,
   { maxEdge = 1100, idCard = false, quality = 0.86, filter = page.filter, adjust = page.adjust } = {},
 ) {
+  // Cloud-originated pages (pulled from Firestore) have no original photo:
+  // their `output` already IS the processed image. Until the user changes the
+  // filter or fine-tune sliders, return it as-is instead of re-filtering.
+  if (isHydratedCloudPage(page, filter, adjust)) {
+    const canvas = await dataURLToCanvas(page.output);
+    return {
+      dataUrl: page.output,
+      canvas,
+      width: canvas.width,
+      height: canvas.height,
+      key: `cloud|${page.output.length}|${page.output.slice(-32)}|${filter}|${adjustKey(adjust)}|${maxEdge}`,
+    };
+  }
   const warped = await getWarpedPage(page, { maxEdge, idCard });
   const enhanced = await enhanceBufferAsync({
     data: warped.data,

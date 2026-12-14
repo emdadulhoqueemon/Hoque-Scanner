@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../store/AppStore.jsx';
 import { getDocMeta } from '../lib/db.js';
+import { hydrateCloudPage } from '../lib/cloudCodec.js';
 import CropStage from '../components/CropStage.jsx';
 import { Spinner, Segmented, ProgressBar } from '../components/ui.jsx';
 import { ingestImageFile } from '../lib/ingest.js';
@@ -98,8 +99,9 @@ export default function IdCardPage() {
       try {
         const [assets, meta] = await Promise.all([loadAssets(docParam), getDocMeta(docParam)]);
         if (assets?.front && assets?.back && meta) {
-          setFront({ ...assets.front, preview: assets.front.preview || assets.front.output });
-          setBack({ ...assets.back, preview: assets.back.preview || assets.back.output });
+          // Hydrate cloud-originated sides (no original photo) from their output.
+          setFront(hydrateCloudPage({ ...assets.front, preview: assets.front.preview || assets.front.output }));
+          setBack(hydrateCloudPage({ ...assets.back, preview: assets.back.preview || assets.back.output }));
           setLayout(meta.idLayout || assets.layout || 'stacked');
           setFilter(meta.filter || assets.filter || 'magic');
           setAdjust(meta.adjust || { brightness: 0, contrast: 0, sharpness: 0 });
@@ -160,7 +162,14 @@ export default function IdCardPage() {
   /* ---------------- Corner changes ---------------- */
   const handleCropChange = useCallback(
     ({ corners, rotation }) => {
-      setSide((p) => (p ? { ...p, corners, rotation } : p));
+      setSide((p) => {
+        if (!p) return p;
+        const next = { ...p, corners, rotation };
+        delete next.cloudHydrated;
+        delete next.cloudRev;
+        delete next.cloudOutRev;
+        return next;
+      });
       setSideAuto(false);
       setDirty(true);
       setSaved(false);
@@ -172,7 +181,13 @@ export default function IdCardPage() {
   const resetCorners = () => {
     if (!current) return;
     const corners = smartCardCorners(current.srcW, current.srcH);
-    setSide((p) => ({ ...p, corners, rotation: 0 }));
+    setSide((p) => {
+      const next = { ...p, corners, rotation: 0 };
+      delete next.cloudHydrated;
+      delete next.cloudRev;
+      delete next.cloudOutRev;
+      return next;
+    });
     setDirty(true);
     setSaved(false);
   };

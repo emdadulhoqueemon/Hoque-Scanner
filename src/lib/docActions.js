@@ -8,6 +8,7 @@
 
 import { processPage, makeThumb } from './pipeline.js';
 import { dataURLToCanvas } from './image.js';
+import { isHydratedCloudPage } from './cloudCodec.js';
 import { exportDocumentPDF, exportIdCardPDF } from './pdf.js';
 import { ID_CARD, PAGE_PRESETS, DEFAULT_PDF_OPTIONS, defaultDocTitle } from './constants.js';
 import { sanitizeFilename, downloadBlob } from './utils.js';
@@ -51,6 +52,16 @@ export async function renderPage(
   page,
   { maxEdge = FINAL_LONG_EDGE, idCard = false, quality = 0.9, sourceCanvas = null } = {},
 ) {
+  // Cloud-originated pages (pulled from Firestore) have no original photo:
+  // their `output` already IS the processed image, so return it untouched
+  // until the user edits the recipe (which clears `cloudHydrated`).
+  if (isHydratedCloudPage(page) && !sourceCanvas) {
+    return {
+      dataUrl: page.output,
+      width: page.outW || page.srcW || 0,
+      height: page.outH || page.srcH || 0,
+    };
+  }
   const canvas = sourceCanvas || (await getSourceCanvas(page.source));
   const res = await processPage({
     sourceCanvas: canvas,
@@ -81,7 +92,9 @@ export function pageToStorage(page) {
   return {
     id: page.id,
     name: page.name || '',
-    source: page.source,
+    // Cloud-originated pages have no original photo: keep `source: null` so
+    // the stored asset stays compact (the output is the source of truth).
+    source: page.cloud && page.source === page.output ? null : page.source,
     srcW: page.srcW,
     srcH: page.srcH,
     corners: page.corners,
@@ -91,6 +104,8 @@ export function pageToStorage(page) {
     output: page.output || null,
     outW: page.outW || null,
     outH: page.outH || null,
+    // Cloud sync markers (only present on pages pulled from Firestore).
+    ...(page.cloudRev ? { cloudRev: page.cloudRev, cloudOutRev: page.cloudOutRev || null, cloud: true } : {}),
   };
 }
 
@@ -109,6 +124,7 @@ export function pageFromStorage(p) {
     output: p.output || null,
     outW: p.outW || null,
     outH: p.outH || null,
+    ...(p.cloudRev ? { cloudRev: p.cloudRev, cloudOutRev: p.cloudOutRev || null, cloud: true } : {}),
   };
 }
 

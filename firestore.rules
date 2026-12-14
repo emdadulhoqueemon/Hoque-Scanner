@@ -1,0 +1,69 @@
+rules_version = '2';
+
+// ============================================================================
+// Hoque Scanner — Cloud Firestore security rules
+// ----------------------------------------------------------------------------
+// Paste these into Firebase Console → Firestore Database → Rules → Publish.
+//
+// Every user can only read/write their own library:
+//   users/{uid}/documents/{docId}
+//   users/{uid}/documents/{docId}/pages/{pageId}
+//   users/{uid}/documents/{docId}/chunks/{index}
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // A document record is either a normal library entry or a delete tombstone.
+    function validDoc(data) {
+      return data.updatedAt is number && (
+        (data.get('deleted', false) == true && data.keys().hasAll(['id', 'deleted', 'updatedAt']))
+        || (
+          data.keys().hasAll(['id', 'kind', 'title', 'updatedAt'])
+          && data.kind in ['scan', 'id', 'pdf']
+        )
+      );
+    }
+
+    // A page record carries one compressed image (base64 WebP/JPEG ≤ 220 KB).
+    function validPage(data) {
+      return data.keys().hasAll(['id', 'data', 'rev'])
+        && data.data is string
+        && data.rev is string
+        && data.data.size() < 900 * 1024; // compressed pages are ~150–220 KB
+    }
+
+    // A chunk record carries one slice of a PDF blob (≤ 500 KB raw).
+    function validChunk(data) {
+      return data.keys().hasAll(['i', 'data'])
+        && data.i is int
+        && data.data is string
+        && data.data.size() < 1000 * 1024;
+    }
+
+    match /users/{uid} {
+      match /documents/{docId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validDoc(request.resource.data);
+
+        match /pages/{pageId} {
+          allow read, delete: if isOwner(uid);
+          allow create, update: if isOwner(uid) && validPage(request.resource.data);
+        }
+
+        match /chunks/{chunkId} {
+          allow read, delete: if isOwner(uid);
+          allow create, update: if isOwner(uid) && validChunk(request.resource.data);
+        }
+      }
+    }
+  }
+}

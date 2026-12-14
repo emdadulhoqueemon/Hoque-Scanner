@@ -1,6 +1,8 @@
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { House, Files, Wrench, CircleUserRound, ScanLine, Plus } from 'lucide-react';
+import { House, Files, Wrench, CircleUserRound, ScanLine, Plus, CloudCheck } from 'lucide-react';
 import { Logo, LogoMark } from './Logo.jsx';
+import { UserAvatar, GoogleMark } from './CloudUi.jsx';
+import { useCloud } from '../store/CloudSyncProvider.jsx';
 import { cn } from '../lib/utils.js';
 import { useImportQueue } from '../store/ImportContext.jsx';
 
@@ -10,6 +12,53 @@ export const NAV_ITEMS = [
   { to: '/tools', label: 'Tools', icon: Wrench },
   { to: '/profile', label: 'Profile', icon: CircleUserRound },
 ];
+
+/* ------------------------------------------------------------------ */
+/* Sidebar account block (sign-in button or profile + sync badge)       */
+/* ------------------------------------------------------------------ */
+function SidebarAccount() {
+  const navigate = useNavigate();
+  const { configured, configuredKnown, user, sync, busyAuth, signIn } = useCloud();
+  if (!configuredKnown || !configured) return null;
+
+  if (!user) {
+    return (
+      <button
+        type="button"
+        onClick={signIn}
+        disabled={busyAuth}
+        className="mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-ink-100 bg-white px-3 py-2.5 text-left shadow-soft transition-colors hover:border-primary-200 hover:bg-primary-50/60 disabled:opacity-70"
+        data-testid="sidebar-signin"
+        title="Sign in with Google to sync across devices"
+      >
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink-50"><GoogleMark size={16} /></span>
+        <span className="min-w-0 leading-tight">
+          <span className="block text-[12.5px] font-bold text-ink">Sign in with Google</span>
+          <span className="block text-[10.5px] font-medium text-ink-400">Sync PC ↔ mobile</span>
+        </span>
+      </button>
+    );
+  }
+  const syncing = sync.state === 'syncing' || sync.state === 'connecting';
+  const error = sync.state === 'error';
+  return (
+    <button
+      type="button"
+      onClick={() => navigate('/profile')}
+      className="mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-ink-100 bg-white px-3 py-2.5 text-left shadow-soft transition-colors hover:border-primary-200 hover:bg-primary-50/60"
+      data-testid="sidebar-account"
+      title="Cloud sync — open Profile"
+    >
+      <UserAvatar user={user} size={32} />
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className="block truncate text-[12.5px] font-bold text-ink">{user.displayName || user.email}</span>
+        <span className={cn('flex items-center gap-1 text-[10.5px] font-semibold', error ? 'text-amber-600' : 'text-primary-600')}>
+          <CloudCheck size={11} /> {syncing ? 'Syncing…' : error ? 'Sync paused' : 'Synced'}
+        </span>
+      </span>
+    </button>
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /* Desktop sidebar                                                      */
@@ -52,15 +101,18 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="mt-auto rounded-2xl bg-gradient-to-br from-primary-50 to-primary-100/60 p-4">
-        <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-white text-primary shadow-soft">
-          <ScanLine size={18} />
+      <div className="mt-auto">
+        <SidebarAccount />
+        <div className="rounded-2xl bg-gradient-to-br from-primary-50 to-primary-100/60 p-4">
+          <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-white text-primary shadow-soft">
+            <ScanLine size={18} />
+          </div>
+          <p className="text-[13px] font-bold text-ink-800">100% private & local</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-ink-500">Documents stay in this browser. Sign in only if you want them synced to your other devices.</p>
+          <button type="button" className="btn-primary mt-3 w-full py-2 text-[13px]" onClick={() => navigate('/scan')}>
+            <Plus size={16} /> New Scan
+          </button>
         </div>
-        <p className="text-[13px] font-bold text-ink-800">100% private & local</p>
-        <p className="mt-0.5 text-xs leading-relaxed text-ink-500">Your documents stay on this device. No uploads, no ads, no watermarks.</p>
-        <button type="button" className="btn-primary mt-3 w-full py-2 text-[13px]" onClick={() => navigate('/scan')}>
-          <Plus size={16} /> New Scan
-        </button>
       </div>
     </aside>
   );
@@ -134,6 +186,34 @@ function BottomNavItem({ item }) {
 /* ------------------------------------------------------------------ */
 /* Mobile top brand bar (shown above page content on small screens)     */
 /* ------------------------------------------------------------------ */
+function MobileAccountChip() {
+  const navigate = useNavigate();
+  const { configured, configuredKnown, user, sync, busyAuth, signIn } = useCloud();
+  if (!configuredKnown || !configured) return null;
+  if (!user) {
+    return (
+      <button
+        type="button"
+        onClick={signIn}
+        disabled={busyAuth}
+        className="inline-flex items-center gap-1.5 rounded-full border border-ink-200 bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-ink shadow-soft disabled:opacity-60"
+        data-testid="mobile-signin"
+      >
+        <GoogleMark size={14} /> {busyAuth ? 'Signing in…' : 'Sign in'}
+      </button>
+    );
+  }
+  const syncing = sync.state === 'syncing' || sync.state === 'connecting';
+  return (
+    <button type="button" onClick={() => navigate('/profile')} className="inline-flex items-center gap-1.5" aria-label="Cloud sync status" data-testid="mobile-account">
+      <span className={cn('flex items-center gap-1 text-[10.5px] font-bold', sync.state === 'error' ? 'text-amber-600' : 'text-primary-600')}>
+        <CloudCheck size={12} /> {syncing ? 'Syncing…' : sync.state === 'error' ? 'Paused' : 'Synced'}
+      </span>
+      <UserAvatar user={user} size={30} />
+    </button>
+  );
+}
+
 export function MobileTopBar() {
   const location = useLocation();
   const isEditor = /^\/(scan|id|pdf-tools\/merge|doc\/)/.test(location.pathname);
@@ -147,6 +227,7 @@ export function MobileTopBar() {
             Hoque<span className="text-primary"> Scanner</span>
           </span>
         </div>
+        <MobileAccountChip />
       </div>
     </header>
   );

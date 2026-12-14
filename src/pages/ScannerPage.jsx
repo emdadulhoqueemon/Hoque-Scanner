@@ -38,6 +38,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { useApp } from '../store/AppStore.jsx';
 import { getDocMeta } from '../lib/db.js';
+import { hydrateCloudPage } from '../lib/cloudCodec.js';
 import { useImportQueue } from '../store/ImportContext.jsx';
 import CropStage from '../components/CropStage.jsx';
 import FilterPanel from '../components/FilterPanel.jsx';
@@ -126,7 +127,9 @@ export default function ScannerPage() {
             if (assets?.pages?.length) {
               // Start from saved outputs; every page keeps its recipe so it can
               // be re-cropped or re-filtered non-destructively.
-              setPages(assets.pages.map((p) => ({ ...p, preview: p.output || null })));
+              // Cloud-originated pages have no original photo — hydrate them
+              // from their processed output so crop/filter/preview work.
+              setPages(assets.pages.map((p) => hydrateCloudPage({ ...p, preview: p.output || null })));
               setActiveId(assets.pages[0].id);
               setDocId(docParam);
               setTitle(meta?.title || '');
@@ -209,7 +212,19 @@ export default function ScannerPage() {
   /* Page update helpers                                           */
   /* ------------------------------------------------------------ */
   const patchPage = useCallback((id, patch) => {
-    setPages((list) => list.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+    // Any edit to a page invalidates its cloud sync markers so the next push
+    // re-uploads the changed pixels.
+    const touchesContent = ['corners', 'rotation', 'filter', 'adjust', 'output'].some((k) => k in patch);
+    setPages((list) => list.map((p) => {
+      if (p.id !== id) return p;
+      const next = { ...p, ...patch };
+      if (touchesContent) {
+        delete next.cloudRev;
+        delete next.cloudOutRev;
+        delete next.cloudHydrated;
+      }
+      return next;
+    }));
     setDirty(true);
   }, []);
 
@@ -300,6 +315,9 @@ export default function ScannerPage() {
       const idx = list.findIndex((p) => p.id === id);
       if (idx < 0) return list;
       const copy = { ...list[idx], id: uid('page'), output: null, outW: null, outH: null };
+      delete copy.cloudRev;
+      delete copy.cloudOutRev;
+      delete copy.cloudHydrated;
       const next = [...list.slice(0, idx + 1), copy, ...list.slice(idx + 1)];
       return next;
     });
@@ -337,8 +355,16 @@ export default function ScannerPage() {
       for (let i = 0; i < next.length; i++) {
         const p = next[i];
         if (p.filter === filter && adjustKey(p.adjust) === adjustKey(adjust)) continue;
-        const out = await renderPage({ ...p, filter, adjust }, { maxEdge: FINAL_LONG_EDGE });
-        next[i] = { ...p, filter, adjust, output: out.dataUrl, outW: out.width, outH: out.height };
+        // Changing filter/adjust on a cloud-originated page means re-filtering
+        // its output — drop the "already final" marker first.
+        const req = { ...p, filter, adjust };
+        delete req.cloudHydrated;
+        const out = await renderPage(req, { maxEdge: FINAL_LONG_EDGE });
+        const edited = { ...p, filter, adjust, output: out.dataUrl, outW: out.width, outH: out.height };
+        delete edited.cloudRev;
+        delete edited.cloudOutRev;
+        delete edited.cloudHydrated;
+        next[i] = edited;
         setBusyMsg(`Applying filter · page ${i + 1} of ${next.length}`);
         await new Promise((r) => setTimeout(r, 0));
       }
@@ -382,7 +408,11 @@ export default function ScannerPage() {
       for (let i = 0; i < targetPages.length; i++) {
         const p = targetPages[i];
         onStep?.(i + 1, targetPages.length);
-        // Reuse the cached preview when it matches the current recipe exactly.
+        if (!p.source) {
+          // Synced page without its original photo: its output is already final.
+          out.push({ ...p, preview: null });
+          continue;
+        }
         const fresh = await renderPage(p, { maxEdge: FINAL_LONG_EDGE });
         out.push({ ...p, output: fresh.dataUrl, outW: fresh.width, outH: fresh.height, preview: null });
         await new Promise((r) => setTimeout(r, 0));

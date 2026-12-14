@@ -18,6 +18,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@fontsource/caveat": "^5.3.1",
+    "firebase": "^13.5.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.91.0",
     "pdf-lib": "^1.17.1",

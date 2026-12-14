@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CloudCheck,
-  Mail,
   ShieldCheck,
   HardDrive,
   Trash2,
@@ -20,8 +19,10 @@ import {
 } from 'lucide-react';
 import { useApp } from '../store/AppStore.jsx';
 import { useImportQueue } from '../store/ImportContext.jsx';
-import { ConfirmDialog, Spinner, ProgressBar, Modal } from '../components/ui.jsx';
-import { estimateUsage, setMeta, getMeta } from '../lib/db.js';
+import { AccountCard } from '../components/CloudUi.jsx';
+import { useCloud } from '../store/CloudSyncProvider.jsx';
+import { ConfirmDialog, Spinner, ProgressBar } from '../components/ui.jsx';
+import { estimateUsage } from '../lib/db.js';
 import { clearRendererCaches } from '../lib/renderer.js';
 import { exportDocumentPDF } from '../lib/pdf.js';
 import { APP_NAME } from '../lib/constants.js';
@@ -30,6 +31,15 @@ import { downloadBlob, formatBytes } from '../lib/utils.js';
 export default function ProfilePage() {
   const navigate = useNavigate();
   const { docs, wipeAll, toast, loadAssets } = useApp();
+  const cloud = useCloud();
+  const goCloud = () => {
+    if (!cloud.configured) {
+      toast('Add your Firebase keys to src/firebase.js to enable cloud sync.', { tone: 'default', duration: 5000 });
+      return;
+    }
+    if (!cloud.user) cloud.signIn();
+    else cloud.syncNow();
+  };
   const { queueImport } = useImportQueue();
   const [usage, setUsage] = useState({ bytes: 0, quota: null });
   const [loadingUsage, setLoadingUsage] = useState(true);
@@ -37,8 +47,6 @@ export default function ProfilePage() {
   const [wiping, setWiping] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupProgress, setBackupProgress] = useState(0);
-  const [gmailOpen, setGmailOpen] = useState(false);
-  const [gmailWaiting, setGmailWaiting] = useState(false);
 
   const refreshUsage = useCallback(async () => {
     setLoadingUsage(true);
@@ -54,10 +62,6 @@ export default function ProfilePage() {
   useEffect(() => {
     refreshUsage();
   }, [refreshUsage, docs.length]);
-
-  useEffect(() => {
-    getMeta('gmailSyncWaitlist', false).then((v) => setGmailWaiting(Boolean(v)));
-  }, []);
 
   const counts = {
     // PDF-only files (merge / compress results) count as documents too.
@@ -136,20 +140,17 @@ export default function ProfilePage() {
     }
   };
 
-  const joinWaitlist = async () => {
-    await setMeta('gmailSyncWaitlist', true);
-    setGmailWaiting(true);
-    toast('You’re on the list — Gmail backup is coming soon.', { tone: 'success' });
-    setTimeout(() => setGmailOpen(false), 900);
-  };
-
   const pct = usage.quota ? Math.min(100, (usage.bytes / usage.quota) * 100) : 0;
 
   return (
     <div className="animate-fade-up">
       <div className="mb-5">
-        <h1 className="text-[22px] font-extrabold tracking-tight text-ink md:text-[26px]">Profile & Backup</h1>
-        <p className="mt-0.5 text-sm text-ink-500">Your scanner, your data — private by design.</p>
+        <h1 className="text-[22px] font-extrabold tracking-tight text-ink md:text-[26px]">Profile &amp; Cloud Sync</h1>
+        <p className="mt-0.5 text-sm text-ink-500">Your scanner, your data — private by design, synced when you want it.</p>
+      </div>
+
+      <div className="mb-4" data-testid="account-section">
+        <AccountCard />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
@@ -161,11 +162,11 @@ export default function ProfilePage() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-[16px] font-extrabold text-ink">Sync &amp; Backup</h2>
-                <span className="chip bg-primary-50 text-primary-700"><Check size={12} /> Synced on this device</span>
+                <h2 className="text-[16px] font-extrabold text-ink">Backup options</h2>
+                <span className="chip bg-primary-50 text-primary-700"><Check size={12} /> Saved on this device</span>
               </div>
               <p className="mt-1 text-[13px] leading-relaxed text-ink-500">
-                Every document is saved instantly in this browser (IndexedDB). Nothing ever leaves your device — no servers, no trackers, no ads.
+                Every document is saved instantly in this browser (IndexedDB) — works offline, no ads, no watermarks. Sign in above to mirror your library to your other devices, or download a single PDF archive below.
               </p>
             </div>
           </div>
@@ -178,11 +179,11 @@ export default function ProfilePage() {
                 <span className="block text-[11px] font-medium text-ink-400">All documents merged into one PDF</span>
               </span>
             </button>
-            <button type="button" className="btn-white justify-start px-4 py-3 text-left" onClick={() => setGmailOpen(true)} data-testid="gmail-backup-btn">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-500"><Mail size={17} /></span>
+            <button type="button" className="btn-white justify-start px-4 py-3 text-left" onClick={goCloud} data-testid="gmail-backup-btn">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600"><CloudCheck size={17} /></span>
               <span className="min-w-0">
-                <span className="block text-[13px] font-bold text-ink">Gmail backup <span className="chip ml-1 bg-amber-50 text-amber-700">Soon</span></span>
-                <span className="block text-[11px] font-medium text-ink-400">{gmailWaiting ? 'You’re on the waitlist ✓' : 'Auto-email scans to yourself'}</span>
+                <span className="block text-[13px] font-bold text-ink">Google cloud sync</span>
+                <span className="block text-[11px] font-medium text-ink-400">{cloud.user ? `${cloud.sync.state === 'synced' ? 'Synced' : cloud.sync.state === 'error' ? 'Paused' : 'Syncing…'} · PC ↔ phone` : 'Real-time backup across devices'}</span>
               </span>
             </button>
           </div>
@@ -227,9 +228,9 @@ export default function ProfilePage() {
           <h2 className="flex items-center gap-2 text-[16px] font-extrabold text-ink"><ShieldCheck size={19} className="text-primary" /> Privacy promise</h2>
           <ul className="mt-3 flex flex-col gap-2.5">
             {[
-              { icon: Lock, title: 'No uploads', desc: 'Image processing runs in your browser with a custom canvas engine + Web Worker.' },
+              { icon: Lock, title: 'Processing stays on-device', desc: 'Crop, filters and PDF export run in your browser with a custom canvas engine + Web Worker.' },
               { icon: Sparkles, title: 'No ads, no watermarks', desc: 'Every PDF you export is completely clean — forever.' },
-              { icon: CircleUserRound, title: 'No account needed', desc: 'Open the app and scan. Your files live in this browser profile.' },
+              { icon: CircleUserRound, title: 'Your cloud, your keys', desc: 'Optional Google sign-in stores compressed pages in your own Firebase project — sign out any time.' },
             ].map((p) => (
               <li key={p.title} className="flex items-start gap-2.5">
                 <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary"><p.icon size={14} /></span>
@@ -277,7 +278,7 @@ export default function ProfilePage() {
       <ConfirmDialog
         open={wipeOpen}
         title="Clear all scanner data?"
-        message={`This permanently deletes ${docs.length} document${docs.length === 1 ? '' : 's'} and every stored page from this browser. Download a backup first if you need them.`}
+        message={`This permanently deletes ${docs.length} document${docs.length === 1 ? '' : 's'} and every stored page from this browser${cloud.user ? ' — and from your synced Google cloud library' : ''}. Download a backup first if you need them.`}
         confirmLabel={wiping ? 'Clearing…' : 'Delete everything'}
         danger
         busy={wiping}
@@ -285,28 +286,6 @@ export default function ProfilePage() {
         onConfirm={doWipe}
       />
 
-      {/* Gmail modal */}
-      <Modal
-        open={gmailOpen}
-        onClose={() => setGmailOpen(false)}
-        title="Gmail backup — coming soon"
-        size="sm"
-        footer={
-          <div className="flex gap-2">
-            <button type="button" className="btn-white flex-1" onClick={() => setGmailOpen(false)}>Maybe later</button>
-            <button type="button" className="btn-primary flex-1" onClick={joinWaitlist} disabled={gmailWaiting}>
-              {gmailWaiting ? <><Check size={16} /> You’re on the list</> : <><Mail size={16} /> Notify me</>}
-            </button>
-          </div>
-        }
-      >
-        <p className="text-sm leading-relaxed text-ink-600">
-          Soon you’ll be able to connect Gmail and have every scan backed up to your own inbox automatically — no cloud storage required.
-        </p>
-        <div className="mt-3 rounded-xl bg-primary-50 px-3.5 py-3 text-[12.5px] leading-relaxed text-primary-800">
-          <strong>Until then:</strong> your documents are already saved on this device and the “Download full backup” button creates a single PDF of everything.
-        </div>
-      </Modal>
     </div>
   );
 }

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
-  CloudCheck,
   ScanLine,
   IdCard,
   Images,
@@ -23,6 +22,7 @@ import {
 import { useApp } from '../store/AppStore.jsx';
 import { useImportQueue } from '../store/ImportContext.jsx';
 import { Modal, ConfirmDialog, EmptyState, Spinner } from '../components/ui.jsx';
+import { HeaderSyncButton } from '../components/CloudUi.jsx';
 import { cn, formatDate } from '../lib/utils.js';
 import { downloadDocPdf, describePdfOptions } from '../lib/docActions.js';
 import { DOC_KINDS, MAX_BATCH_FILES } from '../lib/constants.js';
@@ -213,21 +213,7 @@ export default function HomePage() {
           <p className="hidden text-sm text-ink-500 md:mt-0.5 md:block">Scan, clean and export documents in seconds — right from your browser.</p>
           <h1 className="text-[22px] font-extrabold tracking-tight text-ink sm:hidden">Scanner Home</h1>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate('/profile')}
-          className="group inline-flex items-center gap-2 rounded-full border border-primary-200 bg-primary-50 py-1.5 pl-2 pr-3.5 text-left transition-colors hover:bg-primary-100"
-          title="Backup status — everything is saved on this device"
-          data-testid="sync-pill"
-        >
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-primary shadow-soft">
-            <CloudCheck size={16} />
-          </span>
-          <span className="leading-tight">
-            <span className="block text-[12px] font-bold text-primary-800">Synced on this device</span>
-            <span className="block text-[10.5px] font-medium text-primary-700/70">Backup ready · Gmail sync soon</span>
-          </span>
-        </button>
+        <HeaderSyncButton />
       </div>
 
       {/* Search bar */}
