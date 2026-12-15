@@ -1,0 +1,37 @@
+rules_version = '2';
+// Publish these rules in the Firebase console. Only owners can read or write.
+// Originals are stored locally; new writes to legacy page/chunk collections are denied.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function validMetadata(data, docId) {
+      return data.id == docId && data.updatedAt is number && (
+        (data.get('deleted', false) == true && data.keys().hasOnly(['id', 'deleted', 'updatedAt', 'changeId', 'cloudVersion'])) ||
+        (data.get('deleted', false) == false
+          && data.keys().hasOnly(['id', 'kind', 'title', 'createdAt', 'updatedAt', 'changeId', 'deleted', 'thumb', 'pageCount', 'filter', 'adjust', 'pdfOptions', 'idLayout', 'cloudVersion', 'starred', 'folder', 'tags'])
+          && data.kind in ['scan', 'id', 'pdf']
+          && data.title is string && data.title.size() <= 500
+          && (data.thumb == null || (data.thumb is string && data.thumb.size() <= 100000))
+          && data.folder is string && data.folder.size() <= 200
+          && data.tags is list && data.tags.size() <= 50);
+    }
+    match /users/{uid}/documents/{docId} {
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid) && validMetadata(request.resource.data, docId);
+      // Legacy blobs are not automatically deleted. Owners can clean them up.
+      match /{legacyCollection}/{legacyId} {
+        allow read, delete: if owner(uid) && legacyCollection in ['pages', 'chunks'];
+        allow create, update: if false;
+      }
+    }
+    match /users/{uid}/settings/profile {
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid)
+        && request.resource.data.keys().hasOnly(['updatedAt', 'defaultFilter', 'folders', 'tags', 'signature'])
+        && request.resource.data.updatedAt is number
+        && request.resource.data.get('folders', '') is string && request.resource.data.get('folders', '').size() <= 1000
+        && request.resource.data.get('tags', '') is string && request.resource.data.get('tags', '').size() <= 1000
+        && request.resource.data.get('signature', '') is string && request.resource.data.get('signature', '').size() <= 120000;
+    }
+  }
+}
