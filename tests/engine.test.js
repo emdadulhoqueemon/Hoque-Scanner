@@ -577,6 +577,33 @@ describe('detectDocumentCorners', () => {
     }
   });
 
+  it('finds a perspective page with shadows, texture and text, and warps without desk borders', () => {
+    const w = 320, h = 420;
+    const truth = [{x:.17,y:.09},{x:.87,y:.15},{x:.92,y:.89},{x:.09,y:.93}];
+    const d = docOnTable(w, h, truth);
+    for (let y=0; y<h; y++) for (let x=0; x<w; x++) {
+      const i=(y*w+x)*4;
+      if (d[i] > 150) {
+        const shadow = 35 * (1-x/w) + 12 * y/h;
+        const text = y > 100 && y < 320 && x > 85 && x < 250 && y % 21 < 3;
+        d[i]=text?30:d[i]-shadow; d[i+1]=text?30:d[i+1]-shadow; d[i+2]=text?30:d[i+2]-shadow;
+      } else { const noise=(x*7+y*11)%17; d[i]+=noise; d[i+1]+=noise; d[i+2]+=noise; }
+    }
+    const corners=detectDocumentCorners(d,w,h);
+    expect(corners).not.toBeNull();
+    corners.forEach((p,i)=>{ expect(Math.abs(p.x-truth[i].x)).toBeLessThan(.025); expect(Math.abs(p.y-truth[i].y)).toBeLessThan(.025); });
+    const out=warpPerspective({data:d,width:w,height:h,corners,maxEdge:400});
+    for (const [x,y] of [[3,3],[out.width-4,3],[out.width-4,out.height-4],[3,out.height-4]]) {
+      expect(out.data[(y*out.width+x)*4]).toBeGreaterThan(150);
+    }
+  });
+
+  it('does not claim a page whose outside boundary is clipped by the frame', () => {
+    const w=240,h=320;
+    const d=docOnTable(w,h,[{x:0,y:.1},{x:.85,y:.1},{x:.85,y:.9},{x:0,y:.9}]);
+    expect(detectDocumentCorners(d,w,h)).toBeNull();
+  });
+
   it('returns null for a plain photo (no clear document boundary)', () => {
     const w = 120;
     const h = 120;

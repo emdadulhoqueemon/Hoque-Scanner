@@ -125,7 +125,17 @@ export default function ScannerPage() {
             );
             if (errors.length) toast(errors[0] + (errors.length > 1 ? ` (+${errors.length - 1} more)` : ''), { tone: 'error', duration: 5000 });
             if (newPages.length) {
-              if (queued.cameraCorners) newPages.forEach((p, i) => { if (queued.cameraCorners[i]) { p.corners = queued.cameraCorners[i]; p.autoDetected = true; } });
+              if (queued.cameraCorners && queued.autoDetect !== false) {
+                for (let i = 0; i < newPages.length; i++) {
+                  const p = newPages[i];
+                  if (!p.autoDetected && queued.cameraCorners[i]) { p.corners = queued.cameraCorners[i]; p.autoDetected = true; }
+                  if (p.autoDetected) {
+                    const rendered = await renderPageRecipe(p, { maxEdge: PREVIEW_EDGE, quality: 0.9 });
+                    p.preview = rendered.dataUrl;
+                  }
+                }
+                if (newPages.some(p => !p.autoDetected)) toast('Page edges were not clear. Adjust the crop manually before saving.', { tone: 'default', duration: 6000 });
+              }
               if (queued.cameraCorners) { setTool('filter'); setCameraReview(true); }
               if (queued.exportFormat === 'docx') { setInitialExportFormat('docx'); setShareMode(false); setMultiOpen(true); }
               setPages(newPages);
@@ -612,15 +622,15 @@ export default function ScannerPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#F2F6F5]">
+    <div className="flex min-h-dvh w-full max-w-full flex-col overflow-x-hidden bg-[#F2F6F5]">
       {/* ---------- Top bar ---------- */}
       <header className="safe-top sticky top-0 z-30 border-b border-ink-100 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-1.5 px-2.5 sm:px-4">
-          <button type="button" className="icon-btn" onClick={() => leave('/')} aria-label="Back" data-testid="scan-back">
+        <div className="mx-auto flex h-14 min-w-0 w-full max-w-6xl items-center gap-1.5 px-2.5 sm:px-4">
+          <button type="button" className="icon-btn h-12 w-12" onClick={() => leave('/')} aria-label="Back" data-testid="scan-back">
             <ArrowLeft size={21} />
           </button>
 
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 max-w-full flex-1">
             {editingTitle ? (
               <input
                 autoFocus
@@ -646,7 +656,7 @@ export default function ScannerPage() {
           <button
             type="button"
             onClick={() => setShowPages(true)}
-            className="btn-ghost px-2.5 py-2 text-[12.5px] md:hidden"
+            className="btn-ghost min-h-[48px] px-2 py-2 text-sm md:hidden"
             aria-label="Edit pages"
             data-testid="pages-drawer-btn"
           >
@@ -656,11 +666,11 @@ export default function ScannerPage() {
           <button type="button" className="btn-white hidden px-3 py-2 text-[12.5px] sm:inline-flex" onClick={() => fileInputRef.current?.click()} disabled={!!busyMsg}>
             <Plus size={15} /> Add
           </button>
-          <button type="button" className="btn-white shrink-0 px-2.5 py-2 text-[13px] sm:px-3" onClick={() => { setInitialExportFormat('pdf'); setShareMode(true); setMultiOpen(true); }} disabled={!!busyMsg || exporting} aria-label="Share"><Share2 size={16} /><span className="hidden sm:inline">Share</span></button>
-          <button type="button" className="btn-primary shrink-0 px-2.5 py-2 text-[13px] sm:px-3" onClick={() => { setInitialExportFormat('pdf'); setShareMode(false); setMultiOpen(true); }} disabled={!!busyMsg || exporting} aria-label="Save to Device"><Save size={16} /><span className="hidden sm:inline">Save to Device</span></button>
+          <button type="button" className="btn-white min-h-[48px] shrink-0 px-2.5 py-2 text-sm sm:px-3" onClick={() => { setInitialExportFormat('pdf'); setShareMode(true); setMultiOpen(true); }} disabled={!!busyMsg || exporting} aria-label="Share"><Share2 size={16} /><span className="hidden sm:inline">Share</span></button>
+          <button type="button" className="btn-primary min-h-[48px] shrink-0 px-2.5 py-2 text-sm sm:px-3" onClick={() => { setInitialExportFormat('pdf'); setShareMode(false); setMultiOpen(true); }} disabled={!!busyMsg || exporting} aria-label="Save to Device"><Save size={16} /><span className="hidden sm:inline">Save to Device</span></button>
           <button
             type="button"
-            className="btn-white shrink-0 px-2.5 py-2 text-[13px] sm:px-3.5"
+            className="btn-white min-h-[48px] shrink-0 px-2.5 py-2 text-sm sm:px-3.5"
             aria-label="Export PDF"
             onClick={requestExport}
             disabled={!!busyMsg || exporting}
@@ -677,7 +687,7 @@ export default function ScannerPage() {
       </header>
 
       {/* ---------- Body ---------- */}
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-4 md:flex-row md:items-start md:gap-6 md:pb-[calc(9rem+env(safe-area-inset-bottom,0px))] md:pt-5 lg:px-6">
+      <div className="mx-auto flex min-w-0 w-full max-w-full flex-1 flex-col gap-4 md:max-w-6xl px-4 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-4 md:flex-row md:items-start md:gap-6 md:pb-[calc(9rem+env(safe-area-inset-bottom,0px))] md:pt-5 lg:px-6">
         {/* Pages rail (desktop) */}
         <aside className="hidden w-[172px] shrink-0 flex-col gap-2 md:flex">
           <div className="flex items-center justify-between px-1">
@@ -691,7 +701,7 @@ export default function ScannerPage() {
         </aside>
 
         {/* Main workspace */}
-        <section className="min-w-0 flex-1">
+        <section className="min-w-0 max-w-full flex-1">
           {/* Tool tabs */}
           <div className="mb-3 flex items-center justify-between gap-2">
             <Segmented
@@ -717,14 +727,14 @@ export default function ScannerPage() {
           )}
 
           {tool === 'filter' && activePage && (
-            <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+            <div className="grid min-w-0 w-full max-w-full grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
               {/* Preview */}
-              <div className="card relative flex items-center justify-center overflow-hidden bg-ink-50/60 p-3 sm:p-5" style={{ minHeight: 260 }}>
+              <div className="card relative flex min-w-0 w-full max-w-full items-center justify-center overflow-hidden bg-ink-50/60 p-3 sm:p-5" style={{ minHeight: 260 }}>
                 {previewFresh ? (
                   <img
                     src={comparing ? activePage.source : preview.dataUrl}
                     alt={`Preview of page ${activeIndex + 1}`}
-                    className="max-h-[62dvh] w-auto max-w-full rounded-lg bg-white object-contain shadow-lift"
+                    className="max-h-[46dvh] w-full max-w-full rounded-lg bg-white object-contain shadow-lift"
                     data-testid="filter-preview"
                     draggable="false"
                   />
@@ -743,7 +753,7 @@ export default function ScannerPage() {
               </div>
 
               {/* Controls */}
-              <div className="card flex flex-col gap-4 p-4">
+              <div className="card flex min-w-0 w-full max-w-full flex-col gap-4 p-4">
                 <label className="flex items-center justify-between gap-3 text-sm font-semibold">Apply filter to <select className="input w-auto" value={filterScope} onChange={e => setFilterScope(e.target.value)}><option value="current">Current page</option><option value="all">All pages</option></select></label>
                 <FilterPanel
                   filter={activePage.filter}
@@ -755,7 +765,7 @@ export default function ScannerPage() {
                 />
                 <button
                   type="button"
-                  className="btn-soft w-full text-[13px]"
+                  className="btn-soft min-h-[48px] w-full text-sm"
                   onClick={applyFilterToAll}
                   disabled={applyAllBusy || pageCount < 2 || !!busyMsg}
                   title={pageCount < 2 ? 'Add more pages to use this' : 'Apply this filter and fine-tuning to every page'}
@@ -775,7 +785,7 @@ export default function ScannerPage() {
                 Reorder
               </button>
             </div>
-            <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
+            <div className="no-scrollbar flex min-w-0 w-full max-w-full gap-2.5 overflow-x-auto pb-1">
               {pages.map((p, i) => (
                 <PageThumb
                   key={p.id}
@@ -890,7 +900,7 @@ export default function ScannerPage() {
 /* Page thumbnails                                                      */
 /* ------------------------------------------------------------------ */
 function PageThumb({ page, index, active, onSelect, variant = 'strip', dragHandleProps = null, innerRef = null, style = null, onDelete = null, onDuplicate = null, onRotate = null, isDragging = false }) {
-  const src = page.output || page.preview || page.source;
+  const src = page.preview || page.output || page.source;
   if (variant === 'strip') {
     return (
       <button
@@ -934,7 +944,7 @@ function PageThumb({ page, index, active, onSelect, variant = 'strip', dragHandl
           <img src={src} alt="" className="h-full w-full object-cover" draggable="false" />
           <span className="absolute left-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded bg-ink/75 px-0.5 text-[9px] font-bold text-white">{index + 1}</span>
         </button>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 max-w-full flex-1">
           <div className="truncate text-[12.5px] font-bold text-ink">Page {index + 1}</div>
           <div className="mt-1 flex items-center gap-1">
             {onRotate && (

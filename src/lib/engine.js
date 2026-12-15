@@ -1142,184 +1142,110 @@ export function defaultCardCorners(width, height, aspect = 85.6 / 53.98) {
 }
 
 /**
- * Lightweight document corner detector for "document on a darker surface".
- * Works on a downscaled copy; returns normalised [TL,TR,BR,BL] or null when
- * it is not confident (the caller then keeps its default corners).
+ * Detect a bright page against a darker surface. Multiple luminance thresholds
+ * produce connected contours; a convex quadrilateral and two-scale boundary
+ * contrast reject text blocks and weak/partial outlines. Returns null when the
+ * complete outer boundary is uncertain so the user can adjust it manually.
  */
 export function detectDocumentCorners(data, width, height, { centerWeighted = false, focusPoint = null } = {}) {
-  const maxDim = 200;
-  const scale = Math.min(1, maxDim / Math.max(width, height));
-  const w = Math.max(24, Math.round(width * scale));
-  const h = Math.max(24, Math.round(height * scale));
-  const fx = width / w;
-  const fy = height / h;
-
-  // Luma downscale: every bin is sampled (centre + 4 quarter points) so no
-  // bin is ever left empty, even when fx / fy are larger than 2.
-  const luma = new Float32Array(w * h);
-  const sample = (sx, sy) => {
-    const x = clamp(sx, 0, width - 1) | 0;
-    const y = clamp(sy, 0, height - 1) | 0;
-    const p = (y * width + x) * 4;
-    return 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+  if (!data || width < 16 || height < 16) return null;
+  const scale = Math.min(1, 320 / Math.max(width, height));
+  const w = Math.max(16, Math.round(width * scale)), h = Math.max(16, Math.round(height * scale));
+  const lum = new Float32Array(w * h), border = [];
+  const sampleSource = (x, y) => {
+    const i = ((Math.min(height - 1, Math.max(0, y | 0))) * width + Math.min(width - 1, Math.max(0, x | 0))) * 4;
+    return .299 * data[i] + .587 * data[i + 1] + .114 * data[i + 2];
   };
-  for (let by = 0; by < h; by++) {
-    const y0 = by * fy;
-    for (let bx = 0; bx < w; bx++) {
-      const x0 = bx * fx;
-      luma[by * w + bx] =
-        (sample(x0 + fx * 0.5, y0 + fy * 0.5) +
-          sample(x0 + fx * 0.2, y0 + fy * 0.2) +
-          sample(x0 + fx * 0.8, y0 + fy * 0.2) +
-          sample(x0 + fx * 0.2, y0 + fy * 0.8) +
-          sample(x0 + fx * 0.8, y0 + fy * 0.8)) /
-        5;
+  const fx = width / w, fy = height / h, margin = Math.max(2, Math.round(Math.min(w, h) * .04));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = (sampleSource((x+.25)*fx, (y+.25)*fy) + sampleSource((x+.75)*fx, (y+.25)*fy) + sampleSource((x+.25)*fx, (y+.75)*fy) + sampleSource((x+.75)*fx, (y+.75)*fy)) / 4;
+    lum[y*w+x] = v;
+    if (x < margin || y < margin || x >= w-margin || y >= h-margin) border.push(v);
+  }
+  border.sort((a,b) => a-b);
+  const bg = border[Math.floor(border.length * .45)];
+  const at = (x,y) => lum[Math.max(0,Math.min(h-1,Math.round(y)))*w+Math.max(0,Math.min(w-1,Math.round(x)))];
+  const cross = (o,a,b) => (a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);
+  const area = points => Math.abs(points.reduce((sum,p,i) => { const q=points[(i+1)%points.length]; return sum+p.x*q.y-q.x*p.y; }, 0))/2;
+  const hullOf = points => {
+    points.sort((a,b) => a.x-b.x || a.y-b.y);
+    const lower=[], upper=[];
+    for (const p of points) { while(lower.length>=2 && cross(lower[lower.length-2],lower[lower.length-1],p)<=0) lower.pop(); lower.push(p); }
+    for (let i=points.length-1;i>=0;i--) { const p=points[i]; while(upper.length>=2 && cross(upper[upper.length-2],upper[upper.length-1],p)<=0) upper.pop(); upper.push(p); }
+    lower.pop(); upper.pop(); return lower.concat(upper);
+  };
+  let best=null, bestScore=-Infinity;
+  // Different thresholds recover boundaries under moderately uneven lighting.
+  for (const offset of [14, 24, 38]) {
+    const threshold = Math.max(bg + offset, bg * (1 + offset / 180));
+    if (threshold >= 250) continue;
+    const mask = new Uint8Array(w*h), seen = new Uint8Array(w*h), stack = new Int32Array(w*h);
+    for(let i=0;i<mask.length;i++) mask[i] = lum[i] > threshold ? 1 : 0;
+    for(let start=0;start<mask.length;start++) {
+      if(!mask[start] || seen[start]) continue;
+      let sp=0, size=0, sx=0, sy=0, touches=false;
+      const boundary=[];
+      stack[sp++]=start; seen[start]=1;
+      while(sp) {
+        const i=stack[--sp], x=i%w, y=(i/w)|0;
+        size++; sx+=x; sy+=y;
+        if(x<=1 || y<=1 || x>=w-2 || y>=h-2) touches=true;
+        let edge = x === 0 || y === 0 || x === w-1 || y === h-1;
+        if (x>0) { const j=i-1; if (!mask[j]) edge=true; else if(!seen[j]) { seen[j]=1; stack[sp++]=j; } }
+        if (x<w-1) { const j=i+1; if (!mask[j]) edge=true; else if(!seen[j]) { seen[j]=1; stack[sp++]=j; } }
+        if (y>0) { const j=i-w; if (!mask[j]) edge=true; else if(!seen[j]) { seen[j]=1; stack[sp++]=j; } }
+        if (y<h-1) { const j=i+w; if (!mask[j]) edge=true; else if(!seen[j]) { seen[j]=1; stack[sp++]=j; } }
+        if(edge) boundary.push({x,y});
+      }
+      if(touches || size < w*h*.11 || size > w*h*.94 || boundary.length < 12) continue;
+      const cx=sx/size/w, cy=sy/size/h;
+      if(centerWeighted && !focusPoint && (cx<.15 || cx>.85 || cy<.15 || cy>.85)) continue;
+      const hull=hullOf(boundary);
+      if(hull.length<4) continue;
+      const hullArea=area(hull);
+      if(hullArea < w*h*.12 || size/hullArea < .68) continue;
+      while(hull.length>4) {
+        let idx=0, min=Infinity;
+        for(let i=0;i<hull.length;i++) {
+          const v=Math.abs(cross(hull[(i+hull.length-1)%hull.length],hull[i],hull[(i+1)%hull.length]));
+          if(v<min) { min=v; idx=i; }
+        }
+        hull.splice(idx,1);
+      }
+      // Hull order is clockwise in image coordinates; rotate to top-left.
+      let first=0;
+      for(let i=1;i<4;i++) if(hull[i].x/w+hull[i].y/h < hull[first].x/w+hull[first].y/h) first=i;
+      const q=[0,1,2,3].map(i=>hull[(first+i)%4]);
+      const qa=area(q);
+      if(qa < w*h*.12 || qa/hullArea < .87 || size/qa < .70) continue;
+      let gradient=0, support=0, minSide=Infinity, valid=true;
+      for(let i=0;i<4;i++) {
+        const a=q[i], b=q[(i+1)%4], dx=b.x-a.x, dy=b.y-a.y, len=Math.hypot(dx,dy);
+        minSide=Math.min(minSide,len);
+        const c=q[(i+2)%4];
+        if(cross(a,b,c) <= 0) { valid=false; break; }
+        const nx=-dy/len, ny=dx/len;
+        let side=0, sideSupport=0;
+        for(let j=1;j<=16;j++) {
+          const t=j/17, x=a.x+dx*t, y=a.y+dy*t;
+          const g1=at(x+nx*2,y+ny*2)-at(x-nx*2,y-ny*2);
+          const g2=at(x+nx*5,y+ny*5)-at(x-nx*5,y-ny*5);
+          const g=Math.max(g1,g2);
+          side+=g; if(g>10) sideSupport++;
+        }
+        if(side/16 < 9 || sideSupport < 7) { valid=false; break; }
+        gradient+=side/16; support+=sideSupport/16;
+      }
+      if(!valid || minSide < Math.min(w,h)*.18) continue;
+      const target=focusPoint || {x:.5,y:.5}, distance=Math.hypot(cx-target.x,cy-target.y);
+      const focusInside = focusPoint && q.every((p,i) => cross(p,q[(i+1)%4],{x:focusPoint.x*w,y:focusPoint.y*h}) >= 0);
+      const score=qa/(w*h)*3 + Math.min(gradient/4,100)/100 + support/4 - (focusPoint || centerWeighted ? distance*.7 : 0) + (focusInside ? 1.5 : 0);
+      if(score>bestScore) { bestScore=score; best=q.map(p=>({...p})); }
     }
   }
-
-  // Background level from the outer frame
-  const border = [];
-  const bw = Math.max(2, Math.round(Math.min(w, h) * 0.05));
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (x < bw || y < bw || x >= w - bw || y >= h - bw) border.push(luma[y * w + x]);
-    }
-  }
-  border.sort((a, b) => a - b);
-  const bgL = border[Math.floor(border.length * 0.35)] || 0; // darker side of the frame
-
-  // Paper mask: clearly brighter than the surrounding surface
-  const thr = Math.max(bgL * 1.22, bgL + 22);
-  const mask = new Uint8Array(w * h);
-  let maskCount = 0;
-  for (let i = 0; i < w * h; i++) {
-    if (luma[i] > thr) {
-      mask[i] = 1;
-      maskCount++;
-    }
-  }
-  if (maskCount < w * h * 0.08 || maskCount > w * h * 0.985) return null;
-
-  // Largest 4-connected component (iterative flood fill)
-  const labels = new Int32Array(w * h);
-  let bestLabel = 0;
-  let bestSize = 0;
-  let bestScore = -Infinity;
-  let cur = 0;
-  const stack = new Int32Array(w * h);
-  for (let i = 0; i < w * h; i++) {
-    if (!mask[i] || labels[i]) continue;
-    cur++;
-    let size = 0;
-    let sumX = 0, sumY = 0, containsFocus = false;
-    let sp = 0;
-    stack[sp++] = i;
-    labels[i] = cur;
-    while (sp > 0) {
-      const idx = stack[--sp];
-      size++;
-      const x = idx % w;
-      const y = (idx / w) | 0;
-      sumX += x; sumY += y;
-      if (focusPoint && Math.abs(x / w - focusPoint.x) < 1 / w && Math.abs(y / h - focusPoint.y) < 1 / h) containsFocus = true;
-      if (x > 0 && mask[idx - 1] && !labels[idx - 1]) {
-        labels[idx - 1] = cur;
-        stack[sp++] = idx - 1;
-      }
-      if (x < w - 1 && mask[idx + 1] && !labels[idx + 1]) {
-        labels[idx + 1] = cur;
-        stack[sp++] = idx + 1;
-      }
-      if (y > 0 && mask[idx - w] && !labels[idx - w]) {
-        labels[idx - w] = cur;
-        stack[sp++] = idx - w;
-      }
-      if (y < h - 1 && mask[idx + w] && !labels[idx + w]) {
-        labels[idx + w] = cur;
-        stack[sp++] = idx + w;
-      }
-    }
-    const cx = sumX / size / w, cy = sumY / size / h;
-    const distance = Math.hypot(cx - (focusPoint?.x ?? .5), cy - (focusPoint?.y ?? .5));
-    const inTarget = cx >= .175 && cx <= .825 && cy >= .175 && cy <= .825;
-    const score = focusPoint ? (containsFocus ? 1e9 + size : -distance) : centerWeighted ? (inTarget ? size / (1 + distance * 4) : -1) : size;
-    if (score > bestScore && (!centerWeighted || focusPoint || inTarget)) {
-      bestScore = score;
-      bestSize = size;
-      bestLabel = cur;
-    }
-  }
-  const areaFrac = bestSize / (w * h);
-  if (bestLabel === 0 || areaFrac < 0.15 || areaFrac > 0.97) return null;
-
-  // Extreme points of the largest component
-  let tl = null;
-  let tr = null;
-  let br = null;
-  let bl = null;
-  let minSum = Infinity;
-  let maxSum = -Infinity;
-  let maxDiff = -Infinity;
-  let minDiff = Infinity;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (labels[y * w + x] !== bestLabel) continue;
-      const s = x + y;
-      const df = x - y;
-      if (s < minSum) {
-        minSum = s;
-        tl = { x, y };
-      }
-      if (s > maxSum) {
-        maxSum = s;
-        br = { x, y };
-      }
-      if (df > maxDiff) {
-        maxDiff = df;
-        tr = { x, y };
-      }
-      if (df < minDiff) {
-        minDiff = df;
-        bl = { x, y };
-      }
-    }
-  }
-  if (!tl || !tr || !br || !bl) return null;
-
-  const quad = [tl, tr, br, bl].map((p) => ({
-    x: clamp((p.x + 0.5) / w, 0, 1),
-    y: clamp((p.y + 0.5) / h, 0, 1),
-  }));
-
-  // Sanity checks: quad area, edge lengths, convexity
-  const [q0, q1, q2, q3] = quad;
-  const quadArea =
-    Math.abs(
-      q0.x * q1.y - q1.x * q0.y +
-        (q1.x * q2.y - q2.x * q1.y) +
-        (q2.x * q3.y - q3.x * q2.y) +
-        (q3.x * q0.y - q0.x * q3.y),
-    ) / 2;
-  if (quadArea < 0.12 || quadArea > 0.99) return null;
-  const edges = [dist(q0.x * w, q0.y * h, q1.x * w, q1.y * h), dist(q1.x * w, q1.y * h, q2.x * w, q2.y * h), dist(q2.x * w, q2.y * h, q3.x * w, q3.y * h), dist(q3.x * w, q3.y * h, q0.x * w, q0.y * h)];
-  const minEdge = Math.min(...edges);
-  if (minEdge < Math.min(w, h) * 0.18) return null;
-  // Convex: all cross products share the same sign
-  let sign = 0;
-  let convex = true;
-  for (let i = 0; i < 4; i++) {
-    const a = quad[i];
-    const b = quad[(i + 1) % 4];
-    const c = quad[(i + 2) % 4];
-    const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
-    if (Math.abs(cross) < 1e-6) continue;
-    const s = Math.sign(cross);
-    if (sign === 0) sign = s;
-    else if (s !== sign) {
-      convex = false;
-      break;
-    }
-  }
-  if (!convex) return null;
-  return quad;
+  if(!best) return null;
+  // Pull the sampling boundary inward by one detector pixel to avoid including
+  // antialiased desk pixels, while leaving the original source untouched.
+  const cx=best.reduce((n,p)=>n+p.x,0)/4, cy=best.reduce((n,p)=>n+p.y,0)/4;
+  return best.map(p=>{ const d=Math.hypot(cx-p.x,cy-p.y)||1; return { x:clamp((p.x+(cx-p.x)/d+.5)/w,0,1), y:clamp((p.y+(cy-p.y)/d+.5)/h,0,1) }; });
 }

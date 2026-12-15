@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Camera, X, Zap, ZapOff, ImagePlus, Grid2X2, MoreHorizontal, Check, ArrowLeft } from 'lucide-react';
 import { useImportQueue } from '../store/ImportContext.jsx';
-import { defaultCardCorners, detectDocumentCorners } from '../lib/engine.js';
+import { defaultCardCorners } from '../lib/engine.js';
+import { detectCornersAsync } from '../lib/workerPool.js';
 import { trackQuad, videoPoint } from '../lib/focusTracking.js';
 
 const MODES = ['Scan', 'ID Cards', 'To Word', 'Sign'];
@@ -69,15 +70,24 @@ export default function LiveCameraHost() {
   useEffect(() => {
     if (!open || status !== 'active' || !['Scan', 'To Word'].includes(mode) || !auto) { setCorners(null); tracker.current = null; setReady(false); return; }
     const canvas = document.createElement('canvas');
-    const timer = setInterval(() => {
+    let cancelled = false, processing = false;
+    const timer = setInterval(async () => {
       const video = videoRef.current;
-      if (!video || video.readyState < 2 || !video.videoWidth) return;
-      const scale = Math.min(1, 320 / Math.max(video.videoWidth, video.videoHeight));
-      canvas.width = Math.max(1, Math.round(video.videoWidth * scale)); canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); const detected = detectDocumentCorners(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { centerWeighted: true, focusPoint: focus }); tracker.current = trackQuad(tracker.current, detected, performance.now()); setCorners(tracker.current.corners); setReady(tracker.current.ready); } catch { /* camera frame not ready */ }
-    }, 200);
-    return () => clearInterval(timer);
+      if (processing || !video || video.readyState < 2 || !video.videoWidth) return;
+      processing = true;
+      try {
+        const scale = Math.min(1, 480 / Math.max(video.videoWidth, video.videoHeight));
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale)); canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const detected = await detectCornersAsync({ data: ctx.getImageData(0, 0, canvas.width, canvas.height).data, width: canvas.width, height: canvas.height, options: { centerWeighted: true, focusPoint: focus } });
+        if (cancelled) return;
+        tracker.current = trackQuad(tracker.current, detected, performance.now());
+        setCorners(tracker.current.corners); setReady(tracker.current.ready);
+      } catch { /* camera frame not ready */ }
+      finally { processing = false; }
+    }, 250);
+    return () => { cancelled = true; clearInterval(timer); };
   }, [open, status, mode, auto, focus]);
   const isCard = mode === 'ID Cards' && (cardChoice === 'ID Card' || cardChoice === 'Driver License');
   const capture = async () => {
@@ -88,7 +98,7 @@ export default function LiveCameraHost() {
     const captureGeneration = generation.current;
     try {
       const canvas = document.createElement('canvas');
-      let points = auto ? cornersRef.current : null;
+      let points = auto && tracker.current?.ready ? cornersRef.current : null;
       if (isCard) {
         const frame = defaultCardCorners(video.videoWidth, video.videoHeight);
         const x = Math.round(frame[0].x * video.videoWidth), y = Math.round(frame[0].y * video.videoHeight);
@@ -146,7 +156,7 @@ export default function LiveCameraHost() {
       if (track?.getCapabilities?.().focusMode?.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous', pointsOfInterest: [point] }] }).catch(() => {});
     }}>
       {status === 'active' ? <><video ref={videoRef} muted playsInline autoPlay className="absolute inset-0 h-full w-full object-contain" />
-        <svg viewBox={`0 0 ${dimensions.width} ${dimensions.height}`} preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">{frame && <polygon points={frame.map(p => `${p.x * dimensions.width},${p.y * dimensions.height}`).join(' ')} fill="rgba(25,181,150,.12)" stroke="#2be4bd" strokeWidth={Math.max(dimensions.width, dimensions.height) / 180} strokeLinejoin="round" />}</svg>
+        <svg viewBox={`0 0 ${dimensions.width} ${dimensions.height}`} preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">{frame && <><polygon points={frame.map(p => `${p.x * dimensions.width},${p.y * dimensions.height}`).join(' ')} fill="rgba(25,181,150,.12)" stroke="#2be4bd" strokeWidth={Math.max(dimensions.width, dimensions.height) / 180} strokeLinejoin="round" />{frame.map((p, i) => <circle key={i} cx={p.x * dimensions.width} cy={p.y * dimensions.height} r={Math.max(dimensions.width, dimensions.height) / 100} fill="#fff" stroke="#0b9e80" strokeWidth={Math.max(dimensions.width, dimensions.height) / 300} />)}</>}</svg>
         {auto && !isCard && <div key={pulse} className="camera-sweep pointer-events-none absolute left-[10%] right-[10%] h-px bg-emerald-300/60 shadow-[0_0_12px_2px_rgba(45,240,194,.6)]" />}
         {isCard && <div className="absolute top-4 rounded-full bg-black/60 px-5 py-2 text-sm font-bold">{pages.length ? 'Back' : 'Front'} · {cardChoice}</div>}</> : <div className="max-w-sm px-8 text-center"><Camera size={36} className="mx-auto mb-3 text-emerald-300"/><p className="font-bold">{status === 'requesting' ? 'Requesting camera access…' : 'Camera unavailable'}</p><p className="mt-2 text-sm text-white/70">{status === 'requesting' ? 'Allow camera access in your browser.' : 'Allow camera permission in your browser settings, retry, or import an image instead.'}</p>{status !== 'requesting' && <button className="mt-4 rounded-xl bg-white/15 px-4 py-2 font-bold" onClick={requestCamera}>Try again</button>}</div>}
       {choosingCard && <div className="absolute inset-0 overflow-auto bg-[#0b1715]/95 p-6"><button onClick={() => setChoosingCard(false)} className="mb-5 flex items-center gap-2 text-sm"><ArrowLeft size={17}/> Back</button><h2 className="text-xl font-extrabold">Choose a document</h2><p className="mt-1 text-sm text-white/60">ID cards and licences use a standard card frame.</p><div className="mt-4 grid grid-cols-2 gap-2">{['General','Driver License','ID Card','Passport'].map(c => <button key={c} onClick={() => setCardChoice(c)} className={`rounded-xl border p-3 text-left font-bold ${cardChoice === c ? 'border-emerald-400 bg-emerald-500/20' : 'border-white/20'}`}>{c}</button>)}</div><div className="mx-auto my-5 flex h-36 w-28 flex-col justify-center gap-2 rounded-lg bg-white p-3 shadow-xl"><div className="h-9 rounded bg-emerald-100"/><div className="h-9 rounded bg-emerald-100"/></div><button disabled={!cardChoice} onClick={() => { setChoosingCard(false); if (cardChoice === 'General' || cardChoice === 'Passport') { setMode('Scan'); setMessage('Use Scan to capture this document.'); } }} className="w-full rounded-xl bg-emerald-500 p-3 font-bold disabled:opacity-40">Make it now</button></div>}
