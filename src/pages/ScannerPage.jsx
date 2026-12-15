@@ -1,3 +1,4 @@
+import ScanStudio from '../components/ScanStudio.jsx';
 import ExportCenter from '../components/ExportCenter.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -90,6 +91,7 @@ export default function ScannerPage() {
   const [showPages, setShowPages] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [cameraReview, setCameraReview] = useState(false);
+  const [studio, setStudio] = useState(true);
   const [applyAllBusy, setApplyAllBusy] = useState(false);
 
   const fileInputRef = useRef(null);
@@ -120,7 +122,7 @@ export default function ScannerPage() {
           if (queued?.files?.length) {
             const { pages: newPages, errors } = await ingestImageFiles(
               queued.files.slice(0, MAX_BATCH_FILES),
-              { filter: queued.filter || settings.defaultFilter || 'magic', autoDetect: queued.autoDetect !== false },
+              { filter: queued.filter || settings.defaultFilter || 'enhance', autoDetect: queued.autoDetect !== false },
               (done, total) => setBusyMsg(`Reading image ${done} of ${total}…`),
             );
             if (errors.length) toast(errors[0] + (errors.length > 1 ? ` (+${errors.length - 1} more)` : ''), { tone: 'error', duration: 5000 });
@@ -140,7 +142,7 @@ export default function ScannerPage() {
               if (queued.exportFormat === 'docx') { setInitialExportFormat('docx'); setShareMode(false); setMultiOpen(true); }
               setPages(newPages);
               setActiveId(newPages[0].id);
-              setTitle(queued.title || (queued.cameraCorners ? defaultDocTitle('scan').replace(/^Scan /, 'Hoque Scanner ') : defaultDocTitle('scan')));
+              setTitle(queued.title || defaultDocTitle('scan').replace(/^Scan /, 'Hoque Scanner '));
               setCreatedAt(Date.now());
               setDirty(true);
               setSaved(false);
@@ -229,7 +231,7 @@ export default function ScannerPage() {
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePage?.source, activePage?.id]);
+  }, [activePage?.source, activePage?.id, cornersKey(activePage?.corners), activePage?.rotation]);
 
   /* ------------------------------------------------------------ */
   /* Page update helpers                                           */
@@ -310,14 +312,14 @@ export default function ScannerPage() {
       return;
     }
     setBusyMsg('Adding pages…');
-    const { pages: added, errors } = await ingestImageFiles(files.slice(0, MAX_BATCH_FILES), { filter: activePage?.filter || settings.defaultFilter || 'magic' }, (done, total) =>
+    const { pages: added, errors } = await ingestImageFiles(files.slice(0, MAX_BATCH_FILES), { filter: activePage?.filter || settings.defaultFilter || 'enhance' }, (done, total) =>
       setBusyMsg(`Reading image ${done} of ${total}…`),
     );
     setBusyMsg('');
     if (errors.length) toast(errors[0], { tone: 'error' });
     if (added.length) {
       setPages((list) => [...list, ...added]);
-      if (!activeIdRef.current) setActiveId(added[0].id);
+      if (!activeIdRef.current) { setActiveId(added[0].id); setTitle(defaultDocTitle('scan').replace(/^Scan /, 'Hoque Scanner ')); }
       setDirty(true);
       toast(`${added.length} page${added.length > 1 ? 's' : ''} added`, { tone: 'success' });
     }
@@ -565,6 +567,36 @@ export default function ScannerPage() {
     navigate(target);
   };
 
+  const openCameraForEditor = (retake = false) => {
+    const targetId = activeIdRef.current;
+    window.dispatchEvent(new CustomEvent('open-live-camera', { detail: { retake, onComplete: async (files, opts) => {
+      setBusyMsg(retake ? 'Preparing replacement…' : 'Adding pages…');
+      try {
+        const current = pagesRef.current.find(p => p.id === targetId);
+        const { pages: incoming, errors } = await ingestImageFiles((retake ? files.slice(0, 1) : files).slice(0, MAX_BATCH_FILES), { filter: current?.filter || 'enhance', autoDetect: opts.autoDetect !== false });
+        if (errors.length) toast(errors[0], { tone: 'error' });
+        if (!incoming.length) return;
+        for (let i = 0; i < incoming.length; i++) {
+          const p = incoming[i];
+          if (!p.autoDetected && opts.cameraCorners?.[i]) { p.corners = opts.cameraCorners[i]; p.autoDetected = true; }
+          if (opts.autoDetect !== false && p.autoDetected) {
+            const rendered = await renderPageRecipe(p, { maxEdge: PREVIEW_EDGE, quality: 0.9 });
+            p.preview = rendered.dataUrl;
+          }
+        }
+        if (opts.autoDetect !== false && incoming.some(p => !p.autoDetected)) toast('Page edges were not clear. Adjust the crop manually.', { tone: 'default' });
+        if (retake) {
+          setPages(list => list.map(p => p.id === targetId ? { ...incoming[0], id: targetId } : p));
+          setActiveId(targetId);
+        } else {
+          setPages(list => [...list, ...incoming]); setActiveId(incoming[0].id);
+        }
+        setDirty(true); setSaved(false);
+      } catch (err) { toast(err?.message || 'Could not add the page.', { tone: 'error' }); }
+      finally { setBusyMsg(''); }
+    } } }));
+  };
+
   /* ------------------------------------------------------------ */
   /* Render                                                        */
   /* ------------------------------------------------------------ */
@@ -623,6 +655,7 @@ export default function ScannerPage() {
 
   return (
     <div className="flex min-h-dvh w-full max-w-full flex-col overflow-x-hidden bg-[#F2F6F5]">
+      {studio && activePage && <ScanStudio page={activePage} pages={pages} index={activeIndex} title={title || defaultDocTitle('scan').replace(/^Scan /, 'Hoque Scanner ')} setTitle={value => { setTitle(value); setDirty(true); }} preview={previewFresh ? preview.dataUrl : activePage.preview} thumbs={thumbs} scope={filterScope} setScope={setFilterScope} onFilter={handleFilterChange} onSelect={selectPage} onBack={() => leave('/')} onAdd={() => openCameraForEditor(false)} onRetake={() => openCameraForEditor(true)} onRotate={deg => patchPage(activeId, { rotation: (((activePage.rotation || 0) + deg) % 360 + 360) % 360 })} onCropChange={handleCropChange} onDetect={handleAutoDetect} onSave={async () => { const result = dirty || !docId ? await saveDocument() : { id: docId }; if (result?.id) navigate(`/doc/${encodeURIComponent(result.id)}`); }} onAdvanced={() => setStudio(false)} busy={saving || !!busyMsg} />}
       {/* ---------- Top bar ---------- */}
       <header className="safe-top sticky top-0 z-30 border-b border-ink-100 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-14 min-w-0 w-full max-w-6xl items-center gap-1.5 px-2.5 sm:px-4">
@@ -663,6 +696,7 @@ export default function ScannerPage() {
             <Layers size={17} />
             <span>{pageCount}</span>
           </button>
+          <button type="button" className="btn-white px-2 py-2 text-xs" onClick={() => setStudio(true)}>Studio</button>
           <button type="button" className="btn-white hidden px-3 py-2 text-[12.5px] sm:inline-flex" onClick={() => fileInputRef.current?.click()} disabled={!!busyMsg}>
             <Plus size={15} /> Add
           </button>
@@ -720,7 +754,7 @@ export default function ScannerPage() {
             )}
           </div>
 
-          {tool === 'crop' && activePage && (
+          {!studio && tool === 'crop' && activePage && (
             <div className="card p-3 sm:p-5">
               <CropStage page={activePage} onChange={handleCropChange} onAutoDetect={handleAutoDetect} />
             </div>

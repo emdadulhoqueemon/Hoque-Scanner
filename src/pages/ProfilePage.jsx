@@ -25,7 +25,7 @@ import { ConfirmDialog, Spinner, ProgressBar } from '../components/ui.jsx';
 import { estimateUsage } from '../lib/db.js';
 import { clearRendererCaches } from '../lib/renderer.js';
 import { exportDocumentPDF } from '../lib/pdf.js';
-import { APP_NAME } from '../lib/constants.js';
+import { APP_NAME, FILTERS } from '../lib/constants.js';
 import { downloadBlob, formatBytes } from '../lib/utils.js';
 
 export default function ProfilePage() {
@@ -295,7 +295,7 @@ function PreferencesCard() {
   return <section className="card mt-4 p-5">
     <h2 className="font-semibold">Preferences &amp; organization</h2>
     <p className="mt-1 text-xs text-ink-500">Saved locally and synced to your account when signed in.</p>
-    <label className="mt-3 block text-sm font-bold">Default scan filter<select className="input mt-1 w-full" value={settings.defaultFilter || 'magic'} onChange={e => updateSettings({ defaultFilter: e.target.value })}><option value="magic">Crystal Clear</option><option value="bw">B&amp;W Document</option><option value="gray">Grayscale</option><option value="original">Original</option></select></label>
+    <label className="mt-3 block text-sm font-bold">Default scan filter<select className="input mt-1 w-full" value={settings.defaultFilter || 'enhance'} onChange={e => updateSettings({ defaultFilter: e.target.value })}>{FILTERS.map(filter => <option key={filter.id} value={filter.id}>{filter.label}</option>)}</select></label>
     <label className="mt-3 block text-sm font-bold">Custom folders (comma separated)<input className="input mt-1 w-full" maxLength={1000} value={settings.folders || ''} onChange={e => updateSettings({ folders: e.target.value })} /></label>
     <label className="mt-3 block text-sm font-bold">Custom tags (comma separated)<input className="input mt-1 w-full" maxLength={1000} value={settings.tags || ''} onChange={e => updateSettings({ tags: e.target.value })} /></label>
   </section>;

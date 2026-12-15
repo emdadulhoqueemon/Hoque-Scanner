@@ -718,7 +718,7 @@ describe('warpPerspective — WYSIWYG rotation invariant', () => {
 });
 
 describe('additional scanner filters', () => {
-  it.each(['lighten', 'enhance', 'no-shadow', 'no-handwritten', 'eco'])('%s processes pixels without mutating the source', (filter) => {
+  it.each(['lighten', 'enhance', 'no-shadow', 'no-handwritten', 'eco', 'clean-white', 'invert'])('%s processes pixels without mutating the source', (filter) => {
     const width = 48, height = 48;
     const data = makeDocPhoto(width, height);
     const before = data.slice();

@@ -679,6 +679,15 @@ export function enhanceImage({ data, width, height, filter = 'magic', adjust = n
   const adj = adjust || {};
 
   switch (filter) {
+    case 'invert':
+      for (let i = 0; i < out.length; i += 4) { out[i] = 255-out[i]; out[i+1] = 255-out[i+1]; out[i+2] = 255-out[i+2]; }
+      if (hasAdjust(adj)) applyAdjustments(out, w, h, adj);
+      return out;
+    case 'clean-white':
+      normalizeLighting(out, w, h);
+      for (let i = 0; i < out.length; i += 4) { const l = .299*out[i]+.587*out[i+1]+.114*out[i+2]; if (l > 195) { out[i] = out[i+1] = out[i+2] = 255; } }
+      if (hasAdjust(adj)) applyAdjustments(out, w, h, adj);
+      return out;
     case 'lighten': return filterLighten(out, w, h, adj);
     case 'enhance': return filterEnhance(out, w, h, adj);
     case 'no-shadow': normalizeLighting(out, w, h); if (hasAdjust(adj)) applyAdjustments(out, w, h, adj); return out;
@@ -1244,6 +1253,41 @@ export function detectDocumentCorners(data, width, height, { centerWeighted = fa
     }
   }
   if(!best) return null;
+  // Refine each contour edge with oriented Sobel responses at two scales, fit
+  // a line to its strongest local responses, then intersect adjacent lines.
+  const lines = best.map((a, i) => {
+    const b = best[(i+1)%4], dx=b.x-a.x, dy=b.y-a.y, len=Math.hypot(dx,dy), nx=-dy/len, ny=dx/len;
+    let sw=0, st=0, so=0, stt=0, sto=0, count=0;
+    for(let j=2;j<=18;j++) {
+      const t=j/20, x=a.x+dx*t, y=a.y+dy*t;
+      let strength=0, offset=0;
+      for(let o=-4;o<=4;o++) {
+        const px=x+nx*o, py=y+ny*o;
+        const sobel = step => {
+          const gx=(at(px+step,py-step)+2*at(px+step,py)+at(px+step,py+step)-at(px-step,py-step)-2*at(px-step,py)-at(px-step,py+step))/4;
+          const gy=(at(px-step,py+step)+2*at(px,py+step)+at(px+step,py+step)-at(px-step,py-step)-2*at(px,py-step)-at(px+step,py-step))/4;
+          return gx*nx+gy*ny;
+        };
+        const g=Math.max(sobel(1),sobel(2));
+        if(g>strength) { strength=g; offset=o; }
+      }
+      if(strength<12) continue;
+      const weight=Math.min(strength,100); sw+=weight; st+=weight*t; so+=weight*offset; stt+=weight*t*t; sto+=weight*t*offset; count++;
+    }
+    const den=sw*stt-st*st;
+    if(count<9 || Math.abs(den)<1e-6) return { a, b };
+    const slope=(sw*sto-st*so)/den, intercept=(so-slope*st)/sw;
+    return { a:{x:a.x+nx*intercept,y:a.y+ny*intercept}, b:{x:b.x+nx*(intercept+slope),y:b.y+ny*(intercept+slope)} };
+  });
+  const refined = best.map((p,i) => {
+    const l=lines[(i+3)%4], r=lines[i], ax=l.b.x-l.a.x, ay=l.b.y-l.a.y, bx=r.b.x-r.a.x, by=r.b.y-r.a.y;
+    const det=ax*by-ay*bx;
+    if(Math.abs(det)<1e-6) return p;
+    const t=((r.a.x-l.a.x)*by-(r.a.y-l.a.y)*bx)/det;
+    const q={x:l.a.x+t*ax,y:l.a.y+t*ay};
+    return Math.hypot(q.x-p.x,q.y-p.y)<=6 && q.x>1 && q.y>1 && q.x<w-2 && q.y<h-2 ? q : p;
+  });
+  best = refined;
   // Pull the sampling boundary inward by one detector pixel to avoid including
   // antialiased desk pixels, while leaving the original source untouched.
   const cx=best.reduce((n,p)=>n+p.x,0)/4, cy=best.reduce((n,p)=>n+p.y,0)/4;

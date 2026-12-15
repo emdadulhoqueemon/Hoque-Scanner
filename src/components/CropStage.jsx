@@ -20,7 +20,7 @@ const LOUPE_SIZE = 168;
  *  - onAutoDetect: () => Promise<corners|null> — optional auto corner detection
  *  - maxHeight: CSS number (px) — preferred stage height cap
  */
-export default function CropStage({ page, onChange, idCard = false, onAutoDetect = null, maxHeight = null, className = '' }) {
+export default function CropStage({ page, onChange, idCard = false, onAutoDetect = null, maxHeight = null, className = '', fullImageReset = false }) {
   const stageWrapRef = useRef(null);
   const stageRef = useRef(null);
   const loupeCanvasRef = useRef(null);
@@ -305,7 +305,7 @@ export default function CropStage({ page, onChange, idCard = false, onAutoDetect
 
   const handleReset = () => {
     const def = defaultCornersFor(page, idCard, rotation);
-    onChange({ corners: def.sourceCorners, rotation });
+    onChange({ corners: fullImageReset && !idCard ? defaultDocCorners(0) : def.sourceCorners, rotation });
   };
 
   const handleNudge = (index, dx, dy) => {
@@ -462,19 +462,19 @@ export default function CropStage({ page, onChange, idCard = false, onAutoDetect
       {/* Toolbar */}
       <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
         <button type="button" className="btn-white px-3 py-2 text-[12.5px]" onClick={() => rotateBy(-90)} title="Rotate left">
-          <RotateCcw size={16} /> <span className="hidden xs:inline sm:inline">Rotate left</span>
+          <RotateCcw size={16} /> <span className={fullImageReset ? 'inline' : 'hidden xs:inline sm:inline'}>{fullImageReset ? 'Left' : 'Rotate left'}</span>
         </button>
         <button type="button" className="btn-white px-3 py-2 text-[12.5px]" onClick={() => rotateBy(90)} title="Rotate right">
-          <RotateCw size={16} /> <span className="hidden xs:inline sm:inline">Rotate right</span>
+          <RotateCw size={16} /> <span className={fullImageReset ? 'inline' : 'hidden xs:inline sm:inline'}>{fullImageReset ? 'Right' : 'Rotate right'}</span>
         </button>
         {onAutoDetect && !idCard && (
           <button type="button" className="btn-soft px-3 py-2 text-[12.5px]" onClick={handleAutoDetect} disabled={detecting}>
             {detecting ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary/30 border-t-primary" /> : <Wand2 size={16} />}
-            Auto-detect edges
+            {fullImageReset ? 'Auto Crop' : 'Auto-detect edges'}
           </button>
         )}
-        <button type="button" className="btn-ghost px-3 py-2 text-[12.5px]" onClick={handleReset} title="Reset selection">
-          <Maximize size={15} /> Reset
+        <button type="button" className={cn(fullImageReset ? 'btn-white' : 'btn-ghost', 'px-3 py-2 text-[12.5px]')} onClick={handleReset} title="Reset selection">
+          <Maximize size={15} /> {fullImageReset ? 'All' : 'Reset'}
         </button>
         {idCard && (
           <span className="ml-1 hidden items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 sm:inline-flex">
