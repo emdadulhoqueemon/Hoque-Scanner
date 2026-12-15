@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Camera, X, Zap, ZapOff, ImagePlus, Grid2X2, MoreHorizontal, Check, ArrowLeft } from 'lucide-react';
 import { useImportQueue } from '../store/ImportContext.jsx';
 import { defaultCardCorners, detectDocumentCorners } from '../lib/engine.js';
+import { trackQuad, videoPoint } from '../lib/focusTracking.js';
 
 const MODES = ['Extract Text', 'To Word', 'Sign', 'Scan', 'Smart Erase', 'ID Cards'];
 
@@ -19,6 +20,10 @@ export default function LiveCameraHost() {
   const [choosingCard, setChoosingCard] = useState(false);
   const [pages, setPages] = useState([]);
   const [corners, setCorners] = useState(null);
+  const [focus, setFocus] = useState(null);
+  const [ready, setReady] = useState(false);
+  const [pulse, setPulse] = useState(0);
+  const tracker = useRef(null);
   const [dimensions, setDimensions] = useState({ width: 4, height: 3 });
   const [torchSupported, setTorchSupported] = useState(false);
   const [torch, setTorch] = useState(false);
@@ -43,7 +48,7 @@ export default function LiveCameraHost() {
     }).catch(() => { if (id === generation.current) setStatus('denied'); });
   }, [stop]);
   useEffect(() => {
-    const start = e => { setOpen(true); setPages([]); setMode(e.detail?.mode === 'id' ? 'ID Cards' : 'Scan'); setChoosingCard(e.detail?.mode === 'id'); setCardChoice(null); setMessage(''); requestCamera(); };
+    const start = e => { setOpen(true); setPages([]); setMode(e.detail?.mode === 'id' ? 'ID Cards' : 'Scan'); setChoosingCard(e.detail?.mode === 'id'); setCardChoice(null); setMessage(''); setFocus(null); tracker.current = null; setReady(false); setPulse(n => n + 1); requestCamera(); };
     window.addEventListener('open-live-camera', start);
     return () => { window.removeEventListener('open-live-camera', start); generation.current++; stop(); };
   }, [requestCamera, stop]);
@@ -62,7 +67,7 @@ export default function LiveCameraHost() {
     return () => { video.removeEventListener('loadedmetadata', update); video.srcObject = null; };
   }, [open, status]);
   useEffect(() => {
-    if (!open || status !== 'active' || mode !== 'Scan' || !auto) { setCorners(null); return; }
+    if (!open || status !== 'active' || mode !== 'Scan' || !auto) { setCorners(null); tracker.current = null; setReady(false); return; }
     const canvas = document.createElement('canvas');
     const timer = setInterval(() => {
       const video = videoRef.current;
@@ -70,10 +75,10 @@ export default function LiveCameraHost() {
       const scale = Math.min(1, 320 / Math.max(video.videoWidth, video.videoHeight));
       canvas.width = Math.max(1, Math.round(video.videoWidth * scale)); canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); setCorners(detectDocumentCorners(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)); } catch { /* camera frame not ready */ }
-    }, 550);
+      try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); const detected = detectDocumentCorners(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { centerWeighted: true, focusPoint: focus }); tracker.current = trackQuad(tracker.current, detected, performance.now()); setCorners(tracker.current.corners); setReady(tracker.current.ready); } catch { /* camera frame not ready */ }
+    }, 200);
     return () => clearInterval(timer);
-  }, [open, status, mode, auto]);
+  }, [open, status, mode, auto, focus]);
   const isCard = mode === 'ID Cards' && (cardChoice === 'ID Card' || cardChoice === 'Driver License');
   const capture = async () => {
     const video = videoRef.current;
@@ -132,18 +137,26 @@ export default function LiveCameraHost() {
       <button className="rounded-full bg-white/10 p-2" onClick={() => setMenu(!menu)} aria-label="Camera menu"><MoreHorizontal size={20}/></button>
     </div>
     {menu && <div className="mx-4 rounded-xl bg-white/10 p-3 text-xs">Your camera stays on this device. Hold steady in good light. If detection misses, adjust the crop in the editor.</div>}
-    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden" onPointerDown={e => {
+      if (status !== 'active' || choosingCard) return;
+      const point = videoPoint(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect(), dimensions.width, dimensions.height);
+      if (!point) return;
+      setFocus(point); tracker.current = null; setReady(false); setPulse(n => n + 1);
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (track?.getCapabilities?.().focusMode?.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous', pointsOfInterest: [point] }] }).catch(() => {});
+    }}>
       {status === 'active' ? <><video ref={videoRef} muted playsInline autoPlay className="absolute inset-0 h-full w-full object-contain" />
         <svg viewBox={`0 0 ${dimensions.width} ${dimensions.height}`} preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">{frame && <polygon points={frame.map(p => `${p.x * dimensions.width},${p.y * dimensions.height}`).join(' ')} fill="rgba(25,181,150,.12)" stroke="#2be4bd" strokeWidth={Math.max(dimensions.width, dimensions.height) / 180} strokeLinejoin="round" />}</svg>
-        {auto && !isCard && <div className="camera-sweep pointer-events-none absolute left-[10%] right-[10%] h-px bg-emerald-300/60 shadow-[0_0_12px_2px_rgba(45,240,194,.6)]" />}
+        {auto && !isCard && <div key={pulse} className="camera-sweep pointer-events-none absolute left-[10%] right-[10%] h-px bg-emerald-300/60 shadow-[0_0_12px_2px_rgba(45,240,194,.6)]" />}
         {isCard && <div className="absolute top-4 rounded-full bg-black/60 px-5 py-2 text-sm font-bold">{pages.length ? 'Back' : 'Front'} · {cardChoice}</div>}</> : <div className="max-w-sm px-8 text-center"><Camera size={36} className="mx-auto mb-3 text-emerald-300"/><p className="font-bold">{status === 'requesting' ? 'Requesting camera access…' : 'Camera unavailable'}</p><p className="mt-2 text-sm text-white/70">{status === 'requesting' ? 'Allow camera access in your browser.' : 'Allow camera permission in your browser settings, retry, or import an image instead.'}</p>{status !== 'requesting' && <button className="mt-4 rounded-xl bg-white/15 px-4 py-2 font-bold" onClick={requestCamera}>Try again</button>}</div>}
       {choosingCard && <div className="absolute inset-0 overflow-auto bg-[#0b1715]/95 p-6"><button onClick={() => setChoosingCard(false)} className="mb-5 flex items-center gap-2 text-sm"><ArrowLeft size={17}/> Back</button><h2 className="text-xl font-extrabold">Choose a document</h2><p className="mt-1 text-sm text-white/60">ID cards and licences use a standard card frame.</p><div className="mt-4 grid grid-cols-2 gap-2">{['General','Driver License','ID Card','Passport'].map(c => <button key={c} onClick={() => setCardChoice(c)} className={`rounded-xl border p-3 text-left font-bold ${cardChoice === c ? 'border-emerald-400 bg-emerald-500/20' : 'border-white/20'}`}>{c}</button>)}</div><div className="mx-auto my-5 flex h-36 w-28 flex-col justify-center gap-2 rounded-lg bg-white p-3 shadow-xl"><div className="h-9 rounded bg-emerald-100"/><div className="h-9 rounded bg-emerald-100"/></div><button disabled={!cardChoice} onClick={() => { setChoosingCard(false); if (cardChoice === 'General' || cardChoice === 'Passport') { setMode('Scan'); setMessage('Use Scan to capture this document.'); } }} className="w-full rounded-xl bg-emerald-500 p-3 font-bold disabled:opacity-40">Make it now</button></div>}
     </div>
     <div className="bg-[#101b19] px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+      {ready && !message && mode === 'Scan' && <p role="status" className="mb-2 text-center text-xs font-bold text-emerald-300">Document stable · ready to capture</p>}
       {message && <p role="status" className="mb-2 text-center text-xs text-white/80">{message}</p>}
       {mode === 'Scan' && <div className="mb-2 flex justify-center"><div className="flex rounded-full bg-black/30 p-1 text-xs font-bold"><button className={`rounded-full px-4 py-1.5 ${!batch ? 'bg-white text-ink' : ''}`} onClick={() => setBatch(false)}>Single</button><button className={`rounded-full px-4 py-1.5 ${batch ? 'bg-white text-ink' : ''}`} onClick={() => setBatch(true)}>Batch</button></div></div>}
       <div className="mb-4 flex gap-5 overflow-x-auto whitespace-nowrap px-2 py-2 text-xs font-bold" aria-label="Camera modes">{MODES.map(m => <button key={m} className={m === mode ? 'text-emerald-400' : 'text-white/65'} onClick={() => selectMode(m)}>{m}</button>)}</div>
-      <div className="mx-auto flex max-w-sm items-center justify-between gap-2"><button className="flex w-20 flex-col items-center gap-1 text-[11px]" onClick={() => { close(); navigate('/tools'); }}><Grid2X2 size={22}/>All Features</button><button onClick={capture} disabled={status !== 'active' || (isCard && pages.length >= 2)} aria-label="Capture page" className="flex h-[74px] w-[74px] items-center justify-center rounded-full border-4 border-emerald-400 bg-white/10 disabled:opacity-40"><span className="h-[54px] w-[54px] rounded-full bg-white" /></button><button className="flex w-20 flex-col items-center gap-1 text-[11px]" onClick={() => fileRef.current?.click()}><ImagePlus size={22}/>Import Images / Files</button></div>
+      <div className="mx-auto flex max-w-sm items-center justify-between gap-2"><button className="flex w-20 flex-col items-center gap-1 text-[11px]" onClick={() => { close(); navigate('/tools'); }}><Grid2X2 size={22}/>All Features</button><button onClick={capture} disabled={status !== 'active' || (isCard && pages.length >= 2)} aria-label="Capture page" className={`flex h-[74px] w-[74px] items-center justify-center rounded-full border-4 border-emerald-400 bg-white/10 disabled:opacity-40 ${ready ? 'shadow-[0_0_22px_rgba(45,240,194,.8)]' : ''}`}><span className="h-[54px] w-[54px] rounded-full bg-white" /></button><button className="flex w-20 flex-col items-center gap-1 text-[11px]" onClick={() => fileRef.current?.click()}><ImagePlus size={22}/>Import Images / Files</button></div>
       <input ref={fileRef} type="file" accept="image/*,application/pdf,.pdf" multiple className="hidden" onChange={e => { importFiles(e.target.files); e.target.value = ''; }}/>
       {pages.length > 0 && <div className="mt-3 flex items-center justify-end gap-3"><div className="relative"><img src={pages.at(-1).thumb} alt="Latest captured page" className="h-12 w-10 rounded border-2 border-white object-cover"/><span className="absolute -right-2 -top-2 rounded-full bg-red-500 px-1.5 text-xs font-bold">{pages.length}</span></div><button className="rounded-xl bg-emerald-500 px-5 py-3 text-sm font-bold" onClick={complete}><Check size={16} className="mr-1 inline"/>Complete</button></div>}
     </div>

@@ -217,13 +217,13 @@ export function AccountCard() {
           <div className="min-w-0 flex-1">
             <h2 className="text-[16px] font-extrabold text-ink">Sync across your devices</h2>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-500">
-              Sign in to sync metadata, thumbnails, preferences and saved signatures. Original PDFs and images stay on this device and are not backed up.
+              Sign in to sync document pages, PDFs, metadata, preferences and saved signatures across devices. Original high-resolution photos remain on this device.
             </p>
           </div>
         </div>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
           <GoogleSignInButton />
-          <span className="text-[12px] leading-relaxed text-ink-400">Guest mode remains available. Only lightweight metadata is synced; files stay on this device.</span>
+          <span className="text-[12px] leading-relaxed text-ink-400">Guest mode remains available. Compressed pages and PDFs are stored in your Firestore account.</span>
         </div>
         <EmailAuthForm />
         {initError && <p className="mt-3 text-[12px] font-semibold text-rose-600">{initError}</p>}
@@ -289,7 +289,7 @@ export function AccountCard() {
       </div>
 
       <p className="mt-3 text-[11.5px] leading-relaxed text-ink-400">
-        Only metadata, thumbnails and saved settings sync. Original scans, ID images and PDFs remain on this device; cloud sync is not a file backup.
+        Compressed scan pages, PDF data and metadata sync to Firestore. Full-resolution source photos remain on this device. Firestore quotas apply.
       </p>
     </section>
   );
@@ -312,4 +312,11 @@ export function AccountModalHost() {
   const [open, setOpen] = useState(false);
   useEffect(() => { const show = () => setOpen(true); window.addEventListener('open-account', show); return () => window.removeEventListener('open-account', show); }, []);
   return <Modal open={open} onClose={() => setOpen(false)} title="Account & cloud sync"><AccountCard /></Modal>;
+}
+
+export function DocumentSyncBadge({ doc }) {
+  const { user, sync } = useCloud();
+  if (!user || (doc.cloudUid && doc.cloudUid !== user.uid)) return null;
+  const pending = doc.fileDirty || !doc.fileRevision;
+  return <span className="text-[10.5px] font-bold text-primary-700" title={pending ? 'Waiting for file upload' : 'File available in cloud'}>{pending ? (sync.state === 'offline' ? 'Offline · waiting' : sync.state === 'error' ? 'Sync paused' : 'Syncing…') : '✓ Cloud Synced'}</span>;
 }

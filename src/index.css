@@ -210,6 +210,6 @@
   }
 }
 
-@keyframes camera-sweep { 0%, 100% { top: 20%; opacity: .3; } 50% { top: 80%; opacity: .8; } }
-.camera-sweep { animation: camera-sweep 3s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .camera-sweep { animation: none; top: 50%; } }
+@keyframes camera-sweep { 0% { top: 25%; opacity: 0; } 30% { opacity: .6; } 100% { top: 75%; opacity: 0; } }
+.camera-sweep { animation: camera-sweep 1s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .camera-sweep { animation: none; opacity: 0; } }

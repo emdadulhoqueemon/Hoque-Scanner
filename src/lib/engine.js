@@ -1100,7 +1100,7 @@ export function defaultCardCorners(width, height, aspect = 85.6 / 53.98) {
  * Works on a downscaled copy; returns normalised [TL,TR,BR,BL] or null when
  * it is not confident (the caller then keeps its default corners).
  */
-export function detectDocumentCorners(data, width, height) {
+export function detectDocumentCorners(data, width, height, { centerWeighted = false, focusPoint = null } = {}) {
   const maxDim = 200;
   const scale = Math.min(1, maxDim / Math.max(width, height));
   const w = Math.max(24, Math.round(width * scale));
@@ -1158,12 +1158,14 @@ export function detectDocumentCorners(data, width, height) {
   const labels = new Int32Array(w * h);
   let bestLabel = 0;
   let bestSize = 0;
+  let bestScore = -Infinity;
   let cur = 0;
   const stack = new Int32Array(w * h);
   for (let i = 0; i < w * h; i++) {
     if (!mask[i] || labels[i]) continue;
     cur++;
     let size = 0;
+    let sumX = 0, sumY = 0, containsFocus = false;
     let sp = 0;
     stack[sp++] = i;
     labels[i] = cur;
@@ -1172,6 +1174,8 @@ export function detectDocumentCorners(data, width, height) {
       size++;
       const x = idx % w;
       const y = (idx / w) | 0;
+      sumX += x; sumY += y;
+      if (focusPoint && Math.abs(x / w - focusPoint.x) < 1 / w && Math.abs(y / h - focusPoint.y) < 1 / h) containsFocus = true;
       if (x > 0 && mask[idx - 1] && !labels[idx - 1]) {
         labels[idx - 1] = cur;
         stack[sp++] = idx - 1;
@@ -1189,7 +1193,12 @@ export function detectDocumentCorners(data, width, height) {
         stack[sp++] = idx + w;
       }
     }
-    if (size > bestSize) {
+    const cx = sumX / size / w, cy = sumY / size / h;
+    const distance = Math.hypot(cx - (focusPoint?.x ?? .5), cy - (focusPoint?.y ?? .5));
+    const inTarget = cx >= .175 && cx <= .825 && cy >= .175 && cy <= .825;
+    const score = focusPoint ? (containsFocus ? 1e9 + size : -distance) : centerWeighted ? (inTarget ? size / (1 + distance * 4) : -1) : size;
+    if (score > bestScore && (!centerWeighted || focusPoint || inTarget)) {
+      bestScore = score;
       bestSize = size;
       bestLabel = cur;
     }
