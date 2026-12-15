@@ -149,7 +149,8 @@ export default function LiveCameraHost() {
     else if (next === 'Sign') { close(); navigate('/pdf/studio'); }
     
   };
-  const frame = isCard ? defaultCardCorners(dimensions.width, dimensions.height) : corners;
+  const fallbackFrame = [{x:.1,y:.1},{x:.9,y:.1},{x:.9,y:.9},{x:.1,y:.9}];
+  const frame = isCard ? defaultCardCorners(dimensions.width, dimensions.height) : (auto && ['Scan', 'To Word'].includes(mode) ? corners || fallbackFrame : null);
   if (!open) return null;
   return createPortal(<div role="dialog" aria-modal="true" aria-label="Live smart camera scanner" className="fixed inset-0 z-[100] flex h-dvh flex-col overflow-hidden bg-[#0a1110] text-white">
     <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-[max(1rem,env(safe-area-inset-top))]">
@@ -179,7 +180,7 @@ export default function LiveCameraHost() {
       {ready && !message && (mode === 'Scan' || mode === 'To Word') && <p role="status" className="mb-2 text-center text-xs font-bold text-emerald-300">Document stable · ready to capture</p>}
       {message && <p role="status" className="mb-2 text-center text-xs text-white/80">{message}</p>}
       {!retake && (mode === 'Scan' || mode === 'To Word') && <div className="mb-2 flex justify-center"><div className="flex rounded-full bg-black/30 p-1 text-xs font-bold"><button className={`rounded-full px-4 py-1.5 ${!batch ? 'bg-white text-ink' : ''}`} onClick={() => setBatch(false)}>Single</button><button className={`rounded-full px-4 py-1.5 ${batch ? 'bg-white text-ink' : ''}`} onClick={() => setBatch(true)}>Batch</button></div></div>}
-      <div className="mb-4 flex gap-5 overflow-x-auto whitespace-nowrap px-2 py-2 text-xs font-bold" aria-label="Camera modes">{(editorMode ? ['Scan'] : MODES).map(m => <button key={m} className={m === mode ? 'text-emerald-400' : 'text-white/65'} onClick={() => selectMode(m)}>{m}</button>)}</div>
+      <div className="mb-4 flex justify-center gap-5 overflow-x-auto whitespace-nowrap px-2 py-2 text-xs font-bold" aria-label="Camera modes">{(editorMode ? ['Scan'] : MODES).map(m => <button key={m} className={m === mode ? 'text-emerald-400' : 'text-white/65'} onClick={() => selectMode(m)}>{m}{m === mode && <span className="mx-auto mt-1 block h-1 w-1 rounded-full bg-emerald-400" />}</button>)}</div>
       <div className="mx-auto grid max-w-sm grid-cols-[minmax(0,1fr)_74px_minmax(0,1fr)] items-center gap-1">
         <div className="flex min-w-0 flex-col items-center gap-1">
           <button className="flex flex-col items-center gap-1 text-[10px]" onClick={() => fileRef.current?.click()}><ImagePlus size={21}/>Import Images</button>

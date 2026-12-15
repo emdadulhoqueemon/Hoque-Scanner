@@ -479,7 +479,6 @@ export default function DocumentPage() {
           <div className="card p-4 sm:p-6">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-[15px] font-semibold text-ink">A4 sheet preview</h2>
-              <span className="chip bg-primary-50 text-primary-700"><Sparkles size={12} /> Zero watermark</span>
             </div>
             <div className="rounded-xl bg-ink-100/70 p-4 sm:p-8">
               <div className="relative mx-auto w-full max-w-[460px] overflow-hidden rounded-lg bg-white shadow-lift" style={{ aspectRatio: '210 / 297' }}>
@@ -534,7 +533,6 @@ export default function DocumentPage() {
                 <h2 className="text-[15px] font-semibold text-ink">Pages</h2>
                 <p className="text-[12px] text-ink-400">Preview rendered from the stored PDF · tap a page to zoom</p>
               </div>
-              <span className="chip bg-primary-50 text-primary-700"><Sparkles size={12} /> Zero watermark</span>
             </div>
             {pdfDoc?.images?.length || pdfDoc?.loading ? (
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4" data-testid="pdf-doc-pages">
