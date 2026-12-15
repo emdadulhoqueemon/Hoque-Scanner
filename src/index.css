@@ -23,6 +23,7 @@
   body,
   #root {
     height: 100%;
+    width: 100%;
     max-width: 100vw;
     overflow-x: hidden;
   }
@@ -221,3 +222,6 @@
 @keyframes camera-sweep { 0% { top: 25%; opacity: 0; } 30% { opacity: .6; } 100% { top: 75%; opacity: 0; } }
 .camera-sweep { animation: camera-sweep 1s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .camera-sweep { animation: none; opacity: 0; } }
+
+@keyframes capture-sweep { from { top: 10%; opacity: .9; } to { top: 90%; opacity: 0; } }
+.capture-sweep { animation: capture-sweep 450ms ease-out forwards; }

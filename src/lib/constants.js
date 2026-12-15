@@ -53,11 +53,13 @@ export const FILTERS = [
   { id: 'lighten', label: 'Lighten', hint: 'Lift dark areas gently' },
   { id: 'enhance', label: 'Enhance', hint: 'Balance colour and sharpen text' },
   { id: 'magic', label: 'Magic Pro', hint: 'Clean paper and preserve colour' },
+  { id: 'clean-white', label: 'Clean White', hint: 'Brighten paper while retaining dark ink' },
   { id: 'no-shadow', label: 'No Shadow', hint: 'Correct uneven illumination' },
   { id: 'no-handwritten', label: 'No Handwritten', hint: 'Fade coloured and light marks; may remove coloured print too' },
   { id: 'bw', label: 'B&W', hint: 'Adaptive black and white' },
   { id: 'eco', label: 'Eco', hint: 'Lightweight ink-saving grayscale' },
   { id: 'gray', label: 'Grayscale', hint: 'Balanced neutral gray' },
+  { id: 'invert', label: 'Invert', hint: 'Invert colours for a dark background' },
 ];
 
 export const FILTER_LABELS = Object.fromEntries(FILTERS.map((f) => [f.id, f.label]));

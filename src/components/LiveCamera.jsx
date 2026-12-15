@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Camera, X, Zap, ZapOff, ImagePlus, Grid2X2, MoreHorizontal, Check, ArrowLeft } from 'lucide-react';
+import { Camera, X, Zap, ZapOff, ImagePlus, MoreHorizontal, ArrowLeft } from 'lucide-react';
 import { useImportQueue } from '../store/ImportContext.jsx';
 import { defaultCardCorners } from '../lib/engine.js';
 import { detectCornersAsync } from '../lib/workerPool.js';
@@ -30,6 +30,10 @@ export default function LiveCameraHost() {
   const [torch, setTorch] = useState(false);
   const [message, setMessage] = useState('');
   const [menu, setMenu] = useState(false);
+  const [sweeping, setSweeping] = useState(false);
+  const [retake, setRetake] = useState(false);
+  const [editorMode, setEditorMode] = useState(false);
+  const completionRef = useRef(null);
   const videoRef = useRef(null), streamRef = useRef(null), generation = useRef(0), cornersRef = useRef(null), pagesRef = useRef([]), fileRef = useRef(null), captureBusy = useRef(false);
   pagesRef.current = pages;
   cornersRef.current = corners;
@@ -49,7 +53,7 @@ export default function LiveCameraHost() {
     }).catch(() => { if (id === generation.current) setStatus('denied'); });
   }, [stop]);
   useEffect(() => {
-    const start = e => { setOpen(true); setPages([]); setMode(e.detail?.mode === 'id' ? 'ID Cards' : 'Scan'); setChoosingCard(e.detail?.mode === 'id'); setCardChoice(null); setMessage(''); setFocus(null); tracker.current = null; setReady(false); setPulse(n => n + 1); requestCamera(); };
+    const start = e => { completionRef.current = e.detail?.onComplete || null; setEditorMode(Boolean(e.detail?.onComplete)); setRetake(Boolean(e.detail?.retake)); setBatch(false); setSweeping(false); setOpen(true); setPages([]); setMode(e.detail?.mode === 'id' ? 'ID Cards' : 'Scan'); setChoosingCard(e.detail?.mode === 'id'); setCardChoice(null); setMessage(''); setFocus(null); tracker.current = null; setReady(false); setPulse(n => n + 1); requestCamera(); };
     window.addEventListener('open-live-camera', start);
     return () => { window.removeEventListener('open-live-camera', start); generation.current++; stop(); };
   }, [requestCamera, stop]);
@@ -105,6 +109,9 @@ export default function LiveCameraHost() {
         const w = Math.round((frame[1].x - frame[0].x) * video.videoWidth), h = Math.round((frame[3].y - frame[0].y) * video.videoHeight);
         canvas.width = w; canvas.height = h; canvas.getContext('2d').drawImage(video, x, y, w, h, 0, 0, w, h); points = null;
       } else { canvas.width = video.videoWidth; canvas.height = video.videoHeight; canvas.getContext('2d').drawImage(video, 0, 0); }
+      setSweeping(true);
+      await new Promise(resolve => setTimeout(resolve, 450));
+      if (captureGeneration !== generation.current) return;
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .94));
       if (!blob) throw new Error('Could not capture this frame.');
       if (captureGeneration !== generation.current) return;
@@ -113,21 +120,27 @@ export default function LiveCameraHost() {
       setPages(current => isCard ? [...current, item].slice(0, 2) : batch ? [...current, item] : [item]);
       setMessage(isCard ? (pagesRef.current.length ? 'Both sides captured. Tap Complete.' : 'Front captured. Now scan the back.') : 'Page captured. Tap Complete to review.');
     } catch (error) { if (captureGeneration === generation.current) setMessage(error.message || 'Could not capture the page.'); }
-    finally { captureBusy.current = false; }
+    finally { captureBusy.current = false; setSweeping(false); }
   };
   const complete = () => {
     if (!pages.length) return;
     if (isCard && pages.length < 2) { setMessage('Capture both the front and back first.'); return; }
-    queueImport(pages.map(p => p.file), { cameraCorners: pages.map(p => p.corners), autoDetect: auto, cameraCard: isCard, exportFormat: mode === 'To Word' ? 'docx' : undefined });
-    close(); navigate(isCard ? '/id' : '/scan');
+    const files = pages.map(p => p.file);
+    const opts = { cameraCorners: pages.map(p => p.corners), autoDetect: auto, cameraCard: isCard, exportFormat: mode === 'To Word' ? 'docx' : undefined };
+    const callback = completionRef.current; completionRef.current = null;
+    if (callback) { close(); callback(files, opts); }
+    else { queueImport(files, opts); close(); navigate(isCard ? '/id' : '/scan'); }
   };
   const importFiles = files => {
     const all = Array.from(files || []);
     const pdfs = all.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
-    if (pdfs.length) { queueImport(pdfs); close(); navigate('/pdf/merge'); return; }
+    if (pdfs.length) { if (completionRef.current) { setMessage('Choose an image when editing a scan.'); return; } queueImport(pdfs); close(); navigate('/pdf/merge'); return; }
     const images = all.filter(f => f.type.startsWith('image/'));
     if (!images.length) return;
-    queueImport(images, { autoDetect: auto, exportFormat: mode === 'To Word' ? 'docx' : undefined }); close(); navigate('/scan');
+    const opts = { autoDetect: auto, exportFormat: mode === 'To Word' ? 'docx' : undefined };
+    const callback = completionRef.current; completionRef.current = null;
+    if (callback) { close(); callback(retake ? images.slice(0, 1) : images, opts); }
+    else { queueImport(images, opts); close(); navigate('/scan'); }
   };
   const selectMode = next => {
     setMessage('');
@@ -156,7 +169,8 @@ export default function LiveCameraHost() {
       if (track?.getCapabilities?.().focusMode?.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous', pointsOfInterest: [point] }] }).catch(() => {});
     }}>
       {status === 'active' ? <><video ref={videoRef} muted playsInline autoPlay className="absolute inset-0 h-full w-full object-contain" />
-        <svg viewBox={`0 0 ${dimensions.width} ${dimensions.height}`} preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">{frame && <><polygon points={frame.map(p => `${p.x * dimensions.width},${p.y * dimensions.height}`).join(' ')} fill="rgba(25,181,150,.12)" stroke="#2be4bd" strokeWidth={Math.max(dimensions.width, dimensions.height) / 180} strokeLinejoin="round" />{frame.map((p, i) => <circle key={i} cx={p.x * dimensions.width} cy={p.y * dimensions.height} r={Math.max(dimensions.width, dimensions.height) / 100} fill="#fff" stroke="#0b9e80" strokeWidth={Math.max(dimensions.width, dimensions.height) / 300} />)}</>}</svg>
+        <svg viewBox={`0 0 ${dimensions.width} ${dimensions.height}`} preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">{frame && <><defs><clipPath id="camera-sweep-clip"><polygon points={frame.map(p => `${p.x * dimensions.width},${p.y * dimensions.height}`).join(' ')} /></clipPath></defs><polygon points={frame.map(p => `${p.x * dimensions.width},${p.y * dimensions.height}`).join(' ')} fill="rgba(25,181,150,.14)" stroke="#2be4bd" strokeWidth={Math.max(dimensions.width, dimensions.height) / 180} strokeLinejoin="round" />{frame.map((p, i) => <circle key={i} cx={p.x * dimensions.width} cy={p.y * dimensions.height} r={Math.max(dimensions.width, dimensions.height) / 100} fill="#fff" stroke="#0b9e80" strokeWidth={Math.max(dimensions.width, dimensions.height) / 300} />)}{sweeping && <rect x="0" y="0" width={dimensions.width} height={Math.max(8, dimensions.height*.035)} fill="#2be4bd" opacity=".85" clipPath="url(#camera-sweep-clip)"><animate attributeName="y" from="0" to={dimensions.height} dur="450ms" fill="freeze" /></rect>}</>}</svg>
+        {sweeping && !frame && <div className="capture-sweep pointer-events-none absolute inset-x-[10%] h-1 bg-emerald-300 shadow-[0_0_25px_8px_rgba(45,240,194,.6)]" />}
         {auto && !isCard && <div key={pulse} className="camera-sweep pointer-events-none absolute left-[10%] right-[10%] h-px bg-emerald-300/60 shadow-[0_0_12px_2px_rgba(45,240,194,.6)]" />}
         {isCard && <div className="absolute top-4 rounded-full bg-black/60 px-5 py-2 text-sm font-bold">{pages.length ? 'Back' : 'Front'} · {cardChoice}</div>}</> : <div className="max-w-sm px-8 text-center"><Camera size={36} className="mx-auto mb-3 text-emerald-300"/><p className="font-bold">{status === 'requesting' ? 'Requesting camera access…' : 'Camera unavailable'}</p><p className="mt-2 text-sm text-white/70">{status === 'requesting' ? 'Allow camera access in your browser.' : 'Allow camera permission in your browser settings, retry, or import an image instead.'}</p>{status !== 'requesting' && <button className="mt-4 rounded-xl bg-white/15 px-4 py-2 font-bold" onClick={requestCamera}>Try again</button>}</div>}
       {choosingCard && <div className="absolute inset-0 overflow-auto bg-[#0b1715]/95 p-6"><button onClick={() => setChoosingCard(false)} className="mb-5 flex items-center gap-2 text-sm"><ArrowLeft size={17}/> Back</button><h2 className="text-xl font-extrabold">Choose a document</h2><p className="mt-1 text-sm text-white/60">ID cards and licences use a standard card frame.</p><div className="mt-4 grid grid-cols-2 gap-2">{['General','Driver License','ID Card','Passport'].map(c => <button key={c} onClick={() => setCardChoice(c)} className={`rounded-xl border p-3 text-left font-bold ${cardChoice === c ? 'border-emerald-400 bg-emerald-500/20' : 'border-white/20'}`}>{c}</button>)}</div><div className="mx-auto my-5 flex h-36 w-28 flex-col justify-center gap-2 rounded-lg bg-white p-3 shadow-xl"><div className="h-9 rounded bg-emerald-100"/><div className="h-9 rounded bg-emerald-100"/></div><button disabled={!cardChoice} onClick={() => { setChoosingCard(false); if (cardChoice === 'General' || cardChoice === 'Passport') { setMode('Scan'); setMessage('Use Scan to capture this document.'); } }} className="w-full rounded-xl bg-emerald-500 p-3 font-bold disabled:opacity-40">Make it now</button></div>}
@@ -164,11 +178,18 @@ export default function LiveCameraHost() {
     <div className="bg-[#101b19] px-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-3">
       {ready && !message && (mode === 'Scan' || mode === 'To Word') && <p role="status" className="mb-2 text-center text-xs font-bold text-emerald-300">Document stable · ready to capture</p>}
       {message && <p role="status" className="mb-2 text-center text-xs text-white/80">{message}</p>}
-      {(mode === 'Scan' || mode === 'To Word') && <div className="mb-2 flex justify-center"><div className="flex rounded-full bg-black/30 p-1 text-xs font-bold"><button className={`rounded-full px-4 py-1.5 ${!batch ? 'bg-white text-ink' : ''}`} onClick={() => setBatch(false)}>Single</button><button className={`rounded-full px-4 py-1.5 ${batch ? 'bg-white text-ink' : ''}`} onClick={() => setBatch(true)}>Batch</button></div></div>}
-      <div className="mb-4 flex gap-5 overflow-x-auto whitespace-nowrap px-2 py-2 text-xs font-bold" aria-label="Camera modes">{MODES.map(m => <button key={m} className={m === mode ? 'text-emerald-400' : 'text-white/65'} onClick={() => selectMode(m)}>{m}</button>)}</div>
-      <div className="mx-auto flex max-w-sm items-center justify-between gap-2"><button className="flex w-20 flex-col items-center gap-1 text-[11px]" onClick={() => { close(); navigate('/tools'); }}><Grid2X2 size={22}/>All Features</button><button onClick={capture} disabled={status !== 'active' || (isCard && pages.length >= 2)} aria-label="Capture page" className={`flex h-[74px] w-[74px] items-center justify-center rounded-full border-4 border-emerald-400 bg-white/10 disabled:opacity-40 ${ready ? 'shadow-[0_0_22px_rgba(45,240,194,.8)]' : ''}`}><span className="h-[54px] w-[54px] rounded-full bg-white" /></button><button className="flex w-20 flex-col items-center gap-1 text-[11px]" onClick={() => fileRef.current?.click()}><ImagePlus size={22}/>Import Images / Files</button></div>
+      {!retake && (mode === 'Scan' || mode === 'To Word') && <div className="mb-2 flex justify-center"><div className="flex rounded-full bg-black/30 p-1 text-xs font-bold"><button className={`rounded-full px-4 py-1.5 ${!batch ? 'bg-white text-ink' : ''}`} onClick={() => setBatch(false)}>Single</button><button className={`rounded-full px-4 py-1.5 ${batch ? 'bg-white text-ink' : ''}`} onClick={() => setBatch(true)}>Batch</button></div></div>}
+      <div className="mb-4 flex gap-5 overflow-x-auto whitespace-nowrap px-2 py-2 text-xs font-bold" aria-label="Camera modes">{(editorMode ? ['Scan'] : MODES).map(m => <button key={m} className={m === mode ? 'text-emerald-400' : 'text-white/65'} onClick={() => selectMode(m)}>{m}</button>)}</div>
+      <div className="mx-auto grid max-w-sm grid-cols-[minmax(0,1fr)_74px_minmax(0,1fr)] items-center gap-1">
+        <div className="flex min-w-0 flex-col items-center gap-1">
+          <button className="flex flex-col items-center gap-1 text-[10px]" onClick={() => fileRef.current?.click()}><ImagePlus size={21}/>Import Images</button>
+          {!editorMode && <button className="text-[10px] text-white/70" onClick={() => { close(); navigate('/tools'); }}>All Features</button>}
+        </div>
+        <button onClick={capture} disabled={status !== 'active' || (isCard && pages.length >= 2)} aria-label="Capture page" className={`flex h-[74px] w-[74px] items-center justify-center rounded-full border-4 border-emerald-400 bg-white/10 disabled:opacity-40 ${ready ? 'shadow-[0_0_22px_rgba(45,240,194,.8)]' : ''}`}><span className="h-[54px] w-[54px] rounded-full bg-white" /></button>
+        {pages.length > 0 && <div className="flex min-w-0 items-center justify-end gap-1.5"><button type="button" onClick={complete} className="relative shrink-0 rounded-lg" aria-label="Modify captured pages"><img src={pages.at(-1).thumb} alt="Latest captured page" className="h-14 w-11 rounded-lg border-2 border-white object-cover"/><span className="absolute inset-x-0 bottom-0 rounded-b-lg bg-black/70 text-center text-[9px]">Modify</span><span className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-xs font-bold">{pages.length}</span></button><button className="rounded-xl bg-emerald-500 px-2 py-3 text-[11px] font-bold" onClick={complete}>Complete</button></div>}
+      </div>
       <input ref={fileRef} type="file" accept="image/*,application/pdf,.pdf" multiple className="hidden" onChange={e => { importFiles(e.target.files); e.target.value = ''; }}/>
-      {pages.length > 0 && <div className="mt-3 flex items-center justify-end gap-3"><div className="relative"><img src={pages.at(-1).thumb} alt="Latest captured page" className="h-12 w-10 rounded border-2 border-white object-cover"/><span className="absolute -right-2 -top-2 rounded-full bg-red-500 px-1.5 text-xs font-bold">{pages.length}</span></div><button className="rounded-xl bg-emerald-500 px-5 py-3 text-sm font-bold" onClick={complete}><Check size={16} className="mr-1 inline"/>Complete</button></div>}
+
     </div>
   </div>, document.body);
 }
