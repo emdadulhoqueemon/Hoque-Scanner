@@ -1156,9 +1156,9 @@ export function defaultCardCorners(width, height, aspect = 85.6 / 53.98) {
  * contrast reject text blocks and weak/partial outlines. Returns null when the
  * complete outer boundary is uncertain so the user can adjust it manually.
  */
-export function detectDocumentCorners(data, width, height, { centerWeighted = false, focusPoint = null } = {}) {
+export function detectDocumentCorners(data, width, height, { centerWeighted = false, focusPoint = null, detailed = false } = {}) {
   if (!data || width < 16 || height < 16) return null;
-  const scale = Math.min(1, 320 / Math.max(width, height));
+  const scale = Math.min(1, 420 / Math.max(width, height));
   const w = Math.max(16, Math.round(width * scale)), h = Math.max(16, Math.round(height * scale));
   const lum = new Float32Array(w * h), border = [];
   const sampleSource = (x, y) => {
@@ -1252,7 +1252,29 @@ export function detectDocumentCorners(data, width, height, { centerWeighted = fa
       if(score>bestScore) { bestScore=score; best=q.map(p=>({...p})); }
     }
   }
-  if(!best) return null;
+  if (!best) {
+    // A partial page can contain no outer contour. Group locally dense Sobel
+    // responses into a conservative content envelope, never a page lock.
+    if (!detailed) return null;
+    const tile = 8, tw = Math.ceil(w / tile), th = Math.ceil(h / tile);
+    const energy = new Float32Array(tw * th);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const gx = lum[(y-1)*w+x+1] + 2*lum[y*w+x+1] + lum[(y+1)*w+x+1] - lum[(y-1)*w+x-1] - 2*lum[y*w+x-1] - lum[(y+1)*w+x-1];
+      const gy = lum[(y+1)*w+x-1] + 2*lum[(y+1)*w+x] + lum[(y+1)*w+x+1] - lum[(y-1)*w+x-1] - 2*lum[(y-1)*w+x] - lum[(y-1)*w+x+1];
+      if (Math.hypot(gx, gy) > 90) energy[((y/tile)|0)*tw+((x/tile)|0)]++;
+    }
+    const active = [];
+    for (let y=1;y<th-1;y++) for (let x=1;x<tw-1;x++) {
+      let n=0; for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) n+=energy[(y+dy)*tw+x+dx];
+      if (n > 40 && energy[y*tw+x] > 3) active.push({x,y});
+    }
+    if (active.length < 8) return null;
+    const xs=active.map(p=>p.x), ys=active.map(p=>p.y);
+    const left=Math.max(0,(Math.min(...xs)-1)*tile/w), right=Math.min(1,(Math.max(...xs)+2)*tile/w);
+    const top=Math.max(0,(Math.min(...ys)-1)*tile/h), bottom=Math.min(1,(Math.max(...ys)+2)*tile/h);
+    if ((right-left)*(bottom-top) < .025 || (right-left)*(bottom-top) > .92) return null;
+    return { kind:'content', corners:[{x:left,y:top},{x:right,y:top},{x:right,y:bottom},{x:left,y:bottom}] };
+  }
   // Refine each contour edge with oriented Sobel responses at two scales, fit
   // a line to its strongest local responses, then intersect adjacent lines.
   const lines = best.map((a, i) => {
@@ -1291,5 +1313,6 @@ export function detectDocumentCorners(data, width, height, { centerWeighted = fa
   // Pull the sampling boundary inward by one detector pixel to avoid including
   // antialiased desk pixels, while leaving the original source untouched.
   const cx=best.reduce((n,p)=>n+p.x,0)/4, cy=best.reduce((n,p)=>n+p.y,0)/4;
-  return best.map(p=>{ const d=Math.hypot(cx-p.x,cy-p.y)||1; return { x:clamp((p.x+(cx-p.x)/d+.5)/w,0,1), y:clamp((p.y+(cy-p.y)/d+.5)/h,0,1) }; });
+  const result = best.map(p=>{ const d=Math.hypot(cx-p.x,cy-p.y)||1; return { x:clamp((p.x+(cx-p.x)/d+.5)/w,0,1), y:clamp((p.y+(cy-p.y)/d+.5)/h,0,1) }; });
+  return detailed ? { kind: 'page', corners: result } : result;
 }

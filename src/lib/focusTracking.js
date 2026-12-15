@@ -15,3 +15,29 @@ export function videoPoint(x, y, rect, width, height) {
   const px = (x-left)/(width*scale), py = (y-top)/(height*scale);
   return px >= 0 && px <= 1 && py >= 0 && py <= 1 ? { x: px, y: py } : null;
 }
+
+/** Integrate a damped spring in normalized coordinates; dt is in seconds. */
+export function springQuad(current, target, velocities, dt) {
+  if (!target) return { corners: null, velocities: null };
+  if (!current || !velocities) return { corners: target.map(p => ({ ...p })), velocities: target.map(() => ({ x: 0, y: 0 })) };
+  const step = Math.min(Math.max(dt, 0), .032);
+  const nextVelocity = [], corners = target.map((p, i) => {
+    const v = {};
+    const q = {};
+    for (const axis of ['x', 'y']) {
+      v[axis] = (velocities[i][axis] + (p[axis] - current[i][axis]) * 180 * step) * Math.exp(-23 * step);
+      q[axis] = Math.max(0, Math.min(1, current[i][axis] + v[axis] * step));
+    }
+    nextVelocity.push(v);
+    return q;
+  });
+  return { corners, velocities: nextVelocity };
+}
+
+/** Mean absolute luminance difference, for devices without motion sensors. */
+export function opticalMotion(previous, current) {
+  if (!previous || previous.length !== current.length || !current.length) return null;
+  let sum = 0;
+  for (let i = 0; i < current.length; i++) sum += Math.abs(current[i] - previous[i]);
+  return sum / current.length;
+}
