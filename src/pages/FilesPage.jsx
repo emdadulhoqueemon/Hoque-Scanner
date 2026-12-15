@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, X, LayoutGrid, List, Download, Trash2, Pencil, Check, Plus, ScanLine, FileText, IdCard, FileStack, Clock } from 'lucide-react';
 import { useApp } from '../store/AppStore.jsx';
+import { DocumentSyncBadge } from '../components/CloudUi.jsx';
 import { Modal, ConfirmDialog, EmptyState, Spinner, Segmented } from '../components/ui.jsx';
 import { cn, formatDate } from '../lib/utils.js';
 import { downloadDocPdf, describePdfOptions } from '../lib/docActions.js';
@@ -291,7 +292,7 @@ function FileCard({ doc, busy, onView, onRename, onDownload, onDelete }) {
           <Clock size={11} /> {formatDate(doc.updatedAt || doc.createdAt)}
           <span className="ml-auto">{doc.kind === 'id' ? '1 pg' : `${doc.pageCount || 0} pg`}</span>
         </p>
-        <p className="mt-0.5 truncate text-[10.5px] text-ink-400">{describePdfOptions(doc)}</p>
+        <p className="mt-0.5 truncate text-[10.5px] text-ink-400">{describePdfOptions(doc)}</p><DocumentSyncBadge doc={doc} />
         <div className="mt-2 flex items-center gap-1">
           <button
             type="button"

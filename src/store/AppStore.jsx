@@ -18,6 +18,8 @@ export function AppProvider({ children }) {
   docsRef.current = docs;
   // Local mutation listeners (the cloud sync layer subscribes here).
   const localListeners = useRef(new Set());
+  const cloudLoaderRef = useRef(null);
+  const setCloudLoader = useCallback((loader) => { cloudLoaderRef.current = loader; }, []);
 
   const emitLocal = useCallback((evt) => {
     for (const fn of localListeners.current) {
@@ -98,7 +100,7 @@ export function AppProvider({ children }) {
       const prev = docsRef.current.find((d) => d.id === doc.id) || null;
       const next = {
         ...(prev?.cloudUid ? { cloudUid: prev.cloudUid } : {}),
-        ...(prev ? { starred: !!prev.starred, folder: prev.folder || '', tags: prev.tags || [] } : {}),
+        ...(prev ? { starred: !!prev.starred, folder: prev.folder || '', tags: prev.tags || [], fileRevision: prev.fileRevision, fileParts: prev.fileParts, fileType: prev.fileType, fileBytes: prev.fileBytes, fileDirty: prev.fileDirty, localFileVersion: prev.localFileVersion, fileCacheRevision: prev.fileCacheRevision, localOriginal: prev.localOriginal } : {}),
         ...doc,
         createdAt: doc.createdAt || prev?.createdAt || now,
         updatedAt: now,
@@ -182,16 +184,41 @@ export function AppProvider({ children }) {
       toast(err?.message || 'Could not store images. Device storage may be full.', { tone: 'error', duration: 5000 });
       throw err;
     }
+    const current = docsRef.current.find(d => d.id === id);
+    if (current) {
+      const next = { ...current, fileDirty: true, localOriginal: true, localFileVersion: uid('file') };
+      docsRef.current = docsRef.current.map(d => d.id === id ? next : d);
+      setDocs(docsRef.current);
+      await putDoc(next);
+    }
     emitLocal({ type: 'assets', id });
   }, [toast, emitLocal]);
 
+  const getLocalAssets = useCallback((id) => getAssets(id), []);
   const loadAssets = useCallback(async (id) => {
     try {
-      return await getAssets(id);
-    } catch {
-      return null;
-    }
-  }, []);
+      const local = await getAssets(id);
+      const meta = docsRef.current.find(d => d.id === id);
+      if (local && (meta?.localOriginal !== false || !meta?.fileRevision || meta.fileCacheRevision === meta.fileRevision)) return local;
+      if (!cloudLoaderRef.current || !meta?.fileRevision) return local || null;
+      try {
+        const revision = meta.fileRevision;
+        const data = await cloudLoaderRef.current(meta);
+        const current = docsRef.current.find(d => d.id === id);
+        // Never overwrite a local edit, a newly selected account, or a newer revision.
+        if (!data || !current || current.fileRevision !== revision || current.fileDirty || current.localOriginal === true) return local || null;
+        await putAssets(id, data);
+        const next = { ...current, localOriginal: false, fileCacheRevision: revision };
+        docsRef.current = docsRef.current.map(d => d.id === id ? next : d);
+        setDocs(docsRef.current); await putDoc(next);
+        return data;
+      } catch (error) {
+        if (local) return local;
+        toast(error?.message || 'Cloud file is unavailable. Try again when online.', { tone: 'error' });
+        return null;
+      }
+    } catch { return null; }
+  }, [toast]);
 
   /** Write a document pulled from the cloud verbatim (keeps remote timestamps). */
   const putRemoteDoc = useCallback(async (meta) => {
@@ -245,6 +272,13 @@ export function AppProvider({ children }) {
     }
   }, []);
 
+  const markCloudFile = useCallback(async (id, cloudUid, manifest, version) => {
+    const current = docsRef.current.find(d => d.id === id);
+    if (!current) return;
+    const unchanged = current.localFileVersion === version;
+    await patchSyncMarker(id, { cloudUid, ...manifest, ...(unchanged ? { fileDirty: false, fileCacheRevision: manifest.fileRevision } : {}) });
+  }, [patchSyncMarker]);
+
   /** Record which Google account owns a synced document (local-only marker). */
   const markCloudSynced = useCallback(
     (id, cloudUid) => patchSyncMarker(id, { cloudUid }),
@@ -291,6 +325,7 @@ export function AppProvider({ children }) {
       deleteDoc,
       saveAssets,
       loadAssets,
+      getLocalAssets, setCloudLoader, markCloudFile,
       putRemoteDoc,
       putRemoteAssets,
       removeLocalDocSilently,
@@ -303,7 +338,7 @@ export function AppProvider({ children }) {
       getDocsSnapshot,
       newId: uid,
     }),
-    [docs, loaded, toasts, storageError, toast, dismissToast, saveDoc, updateDoc, deleteDoc, saveAssets, loadAssets, putRemoteDoc, putRemoteAssets, removeLocalDocSilently, markCloudSynced, markCloudSkipped, markCloudRev, subscribeLocal, wipeAll, getDoc, getDocsSnapshot],
+    [docs, loaded, toasts, storageError, toast, dismissToast, saveDoc, updateDoc, deleteDoc, saveAssets, loadAssets, getLocalAssets, setCloudLoader, markCloudFile, putRemoteDoc, putRemoteAssets, removeLocalDocSilently, markCloudSynced, markCloudSkipped, markCloudRev, subscribeLocal, wipeAll, getDoc, getDocsSnapshot],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

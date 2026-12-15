@@ -22,7 +22,7 @@ import {
 import { useApp } from '../store/AppStore.jsx';
 import { useImportQueue } from '../store/ImportContext.jsx';
 import { Modal, ConfirmDialog, EmptyState, Spinner } from '../components/ui.jsx';
-import { HeaderSyncButton } from '../components/CloudUi.jsx';
+import { HeaderSyncButton, DocumentSyncBadge } from '../components/CloudUi.jsx';
 import { cn, formatDate } from '../lib/utils.js';
 import { downloadDocPdf, describePdfOptions } from '../lib/docActions.js';
 import { DOC_KINDS, MAX_BATCH_FILES } from '../lib/constants.js';
@@ -465,6 +465,7 @@ export function DocRow({ doc, busy, onView, onRename, onDownload, onDelete }) {
             <Clock size={12.5} />
             {formatDate(doc.updatedAt || doc.createdAt)}
           </span>
+          <DocumentSyncBadge doc={doc} />
           {doc.kind === 'id' && <span className={cn('chip sm:hidden', kind.tone)}>ID Card</span>}
           {doc.kind === 'scan' && <span className="hidden text-ink-400 lg:inline">· {describePdfOptions(doc)}</span>}
         </div>

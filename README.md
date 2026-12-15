@@ -11,7 +11,7 @@ npm test
 npm run build
 ```
 
-## Optional Firebase sign-in and metadata sync
+## Optional Firebase sign-in and cloud file sync
 
 The supplied Hoque Scanner Firebase web configuration is the direct fallback in `src/firebase.js` (re-exported from `src/lib/firebase.js`). Override it with `VITE_FIREBASE_*` variables in `.env.local`; see `.env.example`. Firebase web configuration is public, not a secret: access control depends on Authentication and Firestore rules. Analytics is not initialized.
 
@@ -23,13 +23,13 @@ In the Firebase console:
 
 Use the header account button to sign in, create an email account, or stay in guest mode. Preferences, folder and tag names, explicitly saved signatures, document titles, page counts, stars and small thumbnails sync under `users/{uid}/settings/profile` and `users/{uid}/documents/{id}`. Use the edit-details action in Files for a document's folder, tags and starred status. A saved signature is optional and is synced as an image; don't save one if you don't want it stored in Firestore. Settings are scoped to the current account or to guest mode.
 
-**Cloud sync is not a file backup:** raw scans, ID images and PDFs stay in local IndexedDB. A document from another device may appear as metadata and a thumbnail, but its pages cannot be opened or exported on this device unless the originals are available locally. Export a backup before clearing browser data or switching devices. Metadata changes use timestamps for conflict resolution; local edits remain available offline and reconcile after reconnecting. A remote deletion does not delete originals already stored on another device.
+When signed in, processed scan and ID pages are encoded as JPEGs (at most 1600px long edge and approximately 0.82 quality), and PDFs are split into smaller chunks. Parts are uploaded to `users/{uid}/documents/{id}/pages` before the document's file manifest is published. Other devices fetch and cache the file on demand. Original full-resolution camera photos remain on the originating device; synced page images are compressed and are not equivalent to those originals. Keep your own backup before clearing browser data. Edits made while offline sync after reconnecting. Sign in to the same account and wait for the per-document **Cloud Synced** badge before opening the document elsewhere.
 
-Earlier versions uploaded compressed pages and PDF chunks to Firestore. This version neither uploads nor downloads them, and the new rules deny new writes to those subcollections; **existing cloud blobs are not automatically deleted**. Review and delete any legacy `pages` or `chunks` in the Firebase console if no longer needed. Deploy rules before enabling production access.
+**Deploy the updated `firestore.rules`** before using file sync. Existing metadata-only documents will upload their files when the device holding their originals signs in. Legacy page/chunk data and superseded immutable file versions are not automatically removed; owners should manage old data in Firestore. Firestore free-tier storage and read/write quotas apply, particularly to large PDFs and repeated edits. A remote deletion does not delete originals already stored on another device.
 
 ## Privacy
 
-Image processing happens in your browser. Sign-in is optional; when signed in, the metadata, thumbnails and saved signature described above are sent to Firestore. There are no ads or watermarks. Firebase Authentication and Firestore require network access for cloud operations; local tools continue working offline.
+Image processing happens in your browser. Sign-in is optional; when signed in, compressed document pages, PDFs, metadata, thumbnails and saved signatures are sent to Firestore. There are no ads or watermarks. Firebase Authentication and Firestore require network access for cloud operations; local tools continue working offline.
 
 ### PDF toolkit
 

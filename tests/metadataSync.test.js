@@ -6,6 +6,7 @@ vi.mock('../src/firebase.js', () => ({
   onSnapshot: (_ref, _options, next) => { fake.listener = next; return () => {}; },
 }));
 vi.mock('../src/lib/db.js', () => ({ getMeta: async () => ({}), setMeta: async () => {} }));
+vi.mock('../src/lib/cloudFiles.js', () => ({ uploadCloudFile: vi.fn(async (_u, _d, _a, rev) => ({ fileRevision: rev, fileParts: 1, fileType: 'scan', fileBytes: 0 })) }));
 import { metadataPayload, startMetadataSync } from '../src/lib/metadataSync.js';
 const flush = async () => { await vi.advanceTimersByTimeAsync(300); };
 
@@ -39,4 +40,22 @@ describe('metadata-only sync', () => {
     const sync = startMetadataSync('alice', h); fake.listener({ metadata: { fromCache: false }, forEach() {} }); await flush();
     expect(fake.writes).toHaveLength(0); sync.stop();
   });
+  it('publishes a file for previously synced metadata, then exposes the manifest', async () => {
+    const local = { id: 'a', cloudUid: 'alice', kind: 'scan', title: 'Scan', updatedAt: 10, changeId: 'c', fileDirty: true, localFileVersion: 'edit1' };
+    const h = { getLocalDocs: () => [local], loadLocalAssets: async () => ({ pages: [{ output: 'pixels' }] }), applyPull: vi.fn(), hasLocalAssets: async () => true, applyRemoteDelete: vi.fn(), markCloudSynced: vi.fn(), markCloudFile: vi.fn(), onStatus: vi.fn(), onLocalChange: () => () => {} };
+    const sync = startMetadataSync('alice', h);
+    fake.listener({ metadata: { fromCache: false }, forEach(fn) { fn({ id: 'a', data: () => ({ ...local, fileDirty: undefined }) }); } });
+    await flush();
+    expect(fake.writes[0].value.fileRevision).toMatch(/^file_/);
+    expect(h.markCloudFile).toHaveBeenCalledWith('a', 'alice', expect.objectContaining({ fileParts: 1 }), 'edit1');
+    sync.stop();
+  });
+  it('pulls a new manifest even when the metadata timestamp is unchanged', async () => {
+    const local = { id: 'a', cloudUid: 'alice', title: 'Scan', kind: 'scan', updatedAt: 10, changeId: 'c' };
+    const h = { getLocalDocs: () => [local], applyPull: vi.fn(), hasLocalAssets: async () => false, applyRemoteDelete: vi.fn(), markCloudSynced: vi.fn(), onStatus: vi.fn(), onLocalChange: () => () => {} };
+    const sync = startMetadataSync('alice', h);
+    fake.listener({ metadata: { fromCache: false }, forEach(fn) { fn({ id: 'a', data: () => ({ ...local, fileRevision: 'r1', fileParts: 2, fileType: 'scan' }) }); } });
+    await flush(); expect(h.applyPull).toHaveBeenCalledWith(expect.objectContaining({ fileRevision: 'r1', fileParts: 2 })); sync.stop();
+  });
+
 });

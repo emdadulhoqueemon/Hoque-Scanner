@@ -2,6 +2,8 @@
 import { db, collection, doc, setDoc, onSnapshot } from '../firebase.js';
 import { fromCloudMeta, toCloudMeta, planSync } from './cloudCodec.js';
 import { getMeta, setMeta } from './db.js';
+import { uid as newId } from './utils.js';
+import { uploadCloudFile } from './cloudFiles.js';
 
 export function metadataPayload(local) {
   const meta = toCloudMeta(local);
@@ -14,7 +16,7 @@ export function metadataPayload(local) {
 }
 
 export function startMetadataSync(uid, h) {
-  let stopped = false, remote = null, timer = null, running = false, again = false;
+  let stopped = false, remote = null, timer = null, retryTimer = null, running = false, again = false;
   let pending = {};
   const pendingKey = `metadata-deletes:${uid}`;
   const ready = getMeta(pendingKey, {}).then(saved => { pending = { ...saved, ...pending }; });
@@ -38,13 +40,24 @@ export function startMetadataSync(uid, h) {
       // A pre-existing 'too-large' marker from older versions must not block metadata.
       const locals = h.getLocalDocs().map(d => ({ ...d, cloudSkipReason: null }));
       const plan = planSync({ localDocs: locals, cloudDocs: remote, uid });
+      // A source device may publish a file for an existing metadata-only
+      // record without changing its metadata timestamp or changeId.
+      for (const local of locals) {
+        const cloud = remote[local.id];
+        if ((!local.cloudUid || local.cloudUid === uid) && cloud && !cloud.deleted && cloud.fileRevision
+            && cloud.fileRevision !== local.fileRevision && !local.fileDirty
+            && (cloud.updatedAt || 0) >= (local.updatedAt || 0)
+            && !plan.pull.some(p => p.id === local.id)) {
+          plan.pull.push({ id: local.id, cloud });
+        }
+      }
       let pushed = 0, pulled = 0;
       for (const { id, cloud } of plan.pull) {
         if (stopped) return;
         const local = h.getLocalDocs().find(d => d.id === id);
         // An editor can save while a reconciliation pass is running.
         if (local && (local.updatedAt || 0) > (cloud.updatedAt || 0)) { again = true; continue; }
-        await h.applyPull({ ...local, ...fromCloudMeta(cloud), starred: !!cloud.starred, folder: cloud.folder || '', tags: Array.isArray(cloud.tags) ? cloud.tags : [], cloudUid: uid });
+        await h.applyPull({ ...local, ...fromCloudMeta(cloud), fileRevision: cloud.fileRevision || null, fileParts: cloud.fileParts || 0, fileType: cloud.fileType || null, fileBytes: cloud.fileBytes || 0, starred: !!cloud.starred, folder: cloud.folder || '', tags: Array.isArray(cloud.tags) ? cloud.tags : [], cloudUid: uid });
         pulled++;
       }
       for (const id of plan.deleteLocal) {
@@ -53,17 +66,44 @@ export function startMetadataSync(uid, h) {
         if (await h.hasLocalAssets(id)) continue;
         await h.applyRemoteDelete(id);
       }
-      for (const { id, doc: local } of plan.push) {
+      // Also migrate metadata-only records and upload edits whose metadata
+      // timestamps have already reached the server.
+      const pushMap = new Map(plan.push.map(p => [p.id, p.doc]));
+      for (const local of locals) {
+        if (local.cloudUid && local.cloudUid !== uid) continue;
+        const cloud = remote[local.id];
+        if (cloud && !cloud.deleted && (local.fileDirty || !cloud.fileRevision)) pushMap.set(local.id, local);
+      }
+      for (const [id, local] of pushMap) {
         if (stopped) return;
-        const payload = metadataPayload(local);
+        let manifest = remote[id]?.fileRevision ? {
+          fileRevision: remote[id].fileRevision, fileParts: remote[id].fileParts,
+          fileType: remote[id].fileType, fileBytes: remote[id].fileBytes || 0,
+        } : null;
+        const version = local.localFileVersion;
+        const assets = h.loadLocalAssets ? await h.loadLocalAssets(id) : null;
+        if (!assets && !manifest && !plan.push.some(p => p.id === id)) continue;
+        if (assets && (local.fileDirty || !manifest)) {
+          h.onStatus({ state: 'syncing', label: 'Uploading document…' });
+          manifest = await uploadCloudFile(uid, local, assets, newId('file'));
+          if (stopped) return;
+          const current = h.getLocalDocs().find(d => d.id === id);
+          // Do not publish an old upload after the file was edited/deleted.
+          if (!current || current.localFileVersion !== version) { again = true; continue; }
+        }
+        const latest = h.getLocalDocs().find(d => d.id === id);
+        if (!latest || latest.changeId !== local.changeId || latest.localFileVersion !== version) { again = true; continue; }
+        // Keep a metadata-only legacy record until its source device uploads it.
+        const payload = { ...metadataPayload(local), ...(manifest || {}) };
         await setDoc(doc(db, 'users', uid, 'documents', id), payload);
         if (stopped) return;
         remote[id] = payload;
-        await h.markCloudSynced(id, uid);
+        if (manifest && h.markCloudFile) await h.markCloudFile(id, uid, manifest, version);
+        else await h.markCloudSynced(id, uid);
         pushed++;
       }
       if (!stopped) h.onStatus({ state: 'synced', lastSyncAt: Date.now(), ...(pushed || pulled ? { stats: { pushed, pulled } } : {}) });
-    } catch (error) { if (!stopped) h.onStatus({ state: 'error', error }); }
+    } catch (error) { if (!stopped) { h.onStatus({ state: 'error', error }); clearTimeout(retryTimer); retryTimer = setTimeout(trigger, 10000); } }
     finally { running = false; if (again) { again = false; trigger(); } }
   }
   const unsubscribe = onSnapshot(refs, { includeMetadataChanges: true }, snap => {
@@ -83,7 +123,7 @@ export function startMetadataSync(uid, h) {
     if (deleted.length) setMeta(pendingKey, pending);
     trigger();
   });
-  return { trigger, stop() { stopped = true; clearTimeout(timer); unsubscribe(); off(); } };
+  return { trigger, stop() { stopped = true; clearTimeout(timer); clearTimeout(retryTimer); unsubscribe(); off(); } };
 }
 
 export function pushMetadataTombstone(uid, id, updatedAt, changeId) {

@@ -118,6 +118,12 @@ export function CloudProvider({ children }) {
     let stopped = false;
     let handle = null;
     setSync((s) => ({ ...s, state: 'connecting', error: '', label: 'Connecting…' }));
+    appRef.current.setCloudLoader(async (meta) => {
+      if (stopped || meta.cloudUid !== uid) return null;
+      const { downloadCloudFile } = await import('../lib/cloudFiles.js');
+      const assets = await downloadCloudFile(uid, meta);
+      return stopped ? null : assets;
+    });
 
     (async () => {
       try {
@@ -146,8 +152,9 @@ export function CloudProvider({ children }) {
 
         handle = await startMetadataSync(uid, {
           getLocalDocs: () => live.getDocsSnapshot(),
-          loadLocalAssets: (id) => live.loadAssets(id),
-          hasLocalAssets: async (id) => Boolean(await live.loadAssets(id)),
+          loadLocalAssets: (id) => live.getLocalAssets(id),
+          hasLocalAssets: async (id) => Boolean(await live.getLocalAssets(id)),
+          markCloudFile: (id, u, manifest, version) => live.markCloudFile(id, u, manifest, version),
           markCloudSynced: (id, u) => live.markCloudSynced(id, u),
           markCloudSkipped: (id, reason) => live.markCloudSkipped(id, reason),
           markCloudRev: (id, rev) => live.markCloudRev(id, rev),
@@ -169,6 +176,7 @@ export function CloudProvider({ children }) {
 
     return () => {
       stopped = true;
+      appRef.current.setCloudLoader(null);
       if (syncRef.current === handle) syncRef.current = null;
       try { handle?.stop(); } catch { /* ignore */ }
     };

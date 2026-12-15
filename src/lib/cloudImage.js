@@ -97,7 +97,7 @@ export async function compressPageImage(dataUrl, opts = {}) {
   if (!dataUrl) throw new Error('Nothing to compress.');
 
   const src = await dataURLToCanvas(dataUrl);
-  const mime = supportsWebpEncoding() ? 'image/webp' : 'image/jpeg';
+  const mime = opts.mime || (supportsWebpEncoding() ? 'image/webp' : 'image/jpeg');
   let canvas = flattenToCanvas(src, maxEdge);
   let enc = bestQuality(canvas, mime, targetBytes, minQuality, maxQuality);
 

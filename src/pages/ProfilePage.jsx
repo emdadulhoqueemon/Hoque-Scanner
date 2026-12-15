@@ -183,8 +183,8 @@ export default function ProfilePage() {
             <button type="button" className="btn-white justify-start px-4 py-3 text-left" onClick={goCloud} data-testid="gmail-backup-btn">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600"><CloudCheck size={17} /></span>
               <span className="min-w-0">
-                <span className="block text-[13px] font-bold text-ink">Cloud metadata sync</span>
-                <span className="block text-[11px] font-medium text-ink-400">{cloud.user ? `${cloud.sync.state === 'synced' ? 'Synced' : cloud.sync.state === 'error' ? 'Paused' : 'Syncing…'} · PC ↔ phone` : 'Optional metadata sync'}</span>
+                <span className="block text-[13px] font-bold text-ink">Cloud document sync</span>
+                <span className="block text-[11px] font-medium text-ink-400">{cloud.user ? `${cloud.sync.state === 'synced' ? 'Synced' : cloud.sync.state === 'error' ? 'Paused' : 'Syncing…'} · PC ↔ phone` : 'Optional document sync'}</span>
               </span>
             </button>
           </div>
@@ -231,7 +231,7 @@ export default function ProfilePage() {
             {[
               { icon: Lock, title: 'Processing stays on-device', desc: 'Crop, filters and PDF export run in your browser with a custom canvas engine + Web Worker.' },
               { icon: Sparkles, title: 'No ads, no watermarks', desc: 'Every PDF you export is completely clean — forever.' },
-              { icon: CircleUserRound, title: 'Your cloud, your keys', desc: 'Optional sign-in syncs metadata and thumbnails. Original files remain on this device.' },
+              { icon: CircleUserRound, title: 'Your cloud, your keys', desc: 'Optional sign-in syncs compressed document pages and PDFs; full-resolution photos remain on this device.' },
             ].map((p) => (
               <li key={p.title} className="flex items-start gap-2.5">
                 <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary"><p.icon size={14} /></span>
