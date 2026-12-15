@@ -90,7 +90,7 @@ export default function FilesPage() {
     <div className="animate-fade-up">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[22px] font-extrabold tracking-tight text-ink md:text-[26px]">My Files</h1>
+          <h1 className="text-[22px] font-semibold tracking-tight text-ink md:text-[26px]">My Files</h1>
           <p className="mt-0.5 text-sm text-ink-500">
             {docs.length} document{docs.length === 1 ? '' : 's'} in your library
           </p>

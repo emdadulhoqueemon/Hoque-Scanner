@@ -123,9 +123,9 @@ export default function PdfStudioPage() {
     } catch (e) { setError(e.message || 'Could not export PDF.'); }
     finally { if (pdf) await pdf.destroy(); setBusy(''); }
   }
-  return <div className="mx-auto max-w-5xl p-4 pb-12">
+  return <div className="mx-auto max-w-5xl p-4 pb-[calc(3rem+env(safe-area-inset-bottom,0px))]">
     <button className="btn-white mb-4" onClick={() => navigate('/tools')}>← Tools</button>
-    <h1 className="text-2xl font-extrabold">Enhance &amp; sign PDF</h1>
+    <h1 className="text-2xl font-semibold">Enhance &amp; sign PDF</h1>
     <p className="mt-1 text-sm text-ink-500">Everything stays on this device. Enhancing flattens pages into images; signing alone preserves PDF text.</p>
     <div className="my-4 rounded-2xl border-2 border-dashed border-primary-200 p-5" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); loadFile(e.dataTransfer.files[0]); }}>
       <label className="block font-bold">Drop a PDF here or choose a file <input className="mt-2 block text-sm" type="file" accept="application/pdf,.pdf" onChange={e => { loadFile(e.target.files[0]); e.target.value = ''; }} /></label>

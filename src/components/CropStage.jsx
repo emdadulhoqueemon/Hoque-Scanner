@@ -353,7 +353,7 @@ export default function CropStage({ page, onChange, idCard = false, onAutoDetect
                 aria-label="Document to crop. Drag the corner handles to select the page edges."
               />
             ) : (
-              <div className="h-full min-h-[260px] w-full animate-pulse rounded-2xl bg-ink-100" />
+              <div className="h-full min-h-[260px] w-full rounded-2xl bg-ink-100" />
             )}
 
             {/* Overlay: dim outside + quad outline */}

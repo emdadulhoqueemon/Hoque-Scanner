@@ -379,7 +379,7 @@ export default function PdfMergePage() {
             <ArrowLeft size={21} />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="flex items-center gap-1.5 text-[15.5px] font-extrabold tracking-tight text-ink">
+            <h1 className="flex items-center gap-1.5 text-[15.5px] font-semibold tracking-tight text-ink">
               <FileStack size={18} className="text-amber-500" /> PDF Merge &amp; Compress
             </h1>
             <p className="hidden text-[11px] font-medium text-ink-400 sm:block">Combine PDFs &amp; photos into one file, or shrink a heavy PDF — all on this device</p>
@@ -390,7 +390,7 @@ export default function PdfMergePage() {
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-5xl flex-1 px-3 pb-40 pt-4 sm:px-4 md:pb-10">
+      <div className="mx-auto w-full max-w-5xl flex-1 px-4 pb-[calc(10rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-4 md:pb-[calc(9rem+env(safe-area-inset-bottom,0px))]">
         {/* Mode switch */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <Segmented
@@ -455,7 +455,7 @@ export default function PdfMergePage() {
             description={
               mode === 'merge'
                 ? 'Add at least two files to combine them into a single PDF — or add one PDF to compress it instead.'
-                : 'Add a PDF to see how much smaller it can get. Pick a level: Light (lossless), Balanced or Strong.'
+                : 'Add a PDF to see how much smaller it can get. Choose Low, Medium or High compression.'
             }
           />
         ) : (
@@ -552,7 +552,7 @@ export default function PdfMergePage() {
 
       {/* Bottom action bar */}
       {items.length > 0 && (
-        <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-3 py-2.5 backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-4 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] backdrop-blur">
           <div className="mx-auto flex w-full max-w-5xl items-center gap-2">
             <button type="button" className="btn-white px-4" onClick={clearAll} disabled={Boolean(compressingId)}>
               <X size={16} /> <span className="hidden sm:inline">Clear</span>
@@ -593,16 +593,16 @@ export default function PdfMergePage() {
             <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-50 text-primary">
               <Check size={28} strokeWidth={2.6} />
             </span>
-            <p className="mt-3 max-w-full truncate text-[15px] font-extrabold text-ink">{result.name}</p>
+            <p className="mt-3 max-w-full truncate text-[15px] font-semibold text-ink">{result.name}</p>
             <p className="mt-1 text-[12.5px] text-ink-500">{result.pageCount} page{result.pageCount === 1 ? '' : 's'} · zero watermarks</p>
             <div className="mt-4 grid w-full grid-cols-2 gap-2.5">
               <div className="rounded-xl bg-ink-50 px-3 py-3">
                 <p className="text-[10.5px] font-bold uppercase tracking-wide text-ink-400">Before</p>
-                <p className="mt-0.5 text-[17px] font-extrabold text-ink">{formatBytes(result.prevBytes)}</p>
+                <p className="mt-0.5 text-[17px] font-semibold text-ink">{formatBytes(result.prevBytes)}</p>
               </div>
               <div className="rounded-xl bg-primary-50 px-3 py-3">
                 <p className="text-[10.5px] font-bold uppercase tracking-wide text-primary-600">After</p>
-                <p className="mt-0.5 text-[17px] font-extrabold text-primary-700">{formatBytes(result.bytes)}</p>
+                <p className="mt-0.5 text-[17px] font-semibold text-primary-700">{formatBytes(result.bytes)}</p>
               </div>
             </div>
             {result.kind === 'compress' && (

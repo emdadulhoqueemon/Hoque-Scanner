@@ -167,8 +167,9 @@ export default function HomePage() {
   /* ---------------- Quick actions ---------------- */
   const actions = [
     {
-      title: 'Scan Assignment / Docs',
-      desc: 'Crop, straighten & clean any page',
+      title: 'Scan document',
+      testId: 'quick-scan-assignment-docs',
+      desc: 'Crop, straighten and enhance',
       icon: ScanLine,
       onClick: () => {
         queueImport(null);
@@ -178,25 +179,28 @@ export default function HomePage() {
       featured: true,
     },
     {
-      title: 'ID Card Maker',
-      desc: 'Front & back on one A4 page',
+      title: 'ID card maker',
+      testId: 'quick-id-card-maker',
+      desc: 'Both sides on one page',
       icon: IdCard,
       onClick: () => navigate('/id'),
-      tint: 'from-sky-400 to-blue-600',
+      tint: 'from-primary-50 to-primary-100',
     },
     {
-      title: 'Batch Import Images',
-      desc: 'Many photos → one clean PDF',
+      title: 'Import images',
+      testId: 'quick-batch-import-images',
+      desc: 'Turn photos into a PDF',
       icon: Images,
       onClick: () => imageInputRef.current?.click(),
-      tint: 'from-violet-400 to-purple-600',
+      tint: 'from-primary-50 to-primary-100',
     },
     {
-      title: 'PDF Merge & Compress',
-      desc: 'Combine, shrink & tidy PDFs',
+      title: 'Merge & compress PDF',
+      testId: 'quick-pdf-merge-compress',
+      desc: 'Combine files or reduce size',
       icon: FileStack,
       onClick: () => navigate('/pdf/merge'),
-      tint: 'from-amber-400 to-orange-500',
+      tint: 'from-primary-50 to-primary-100',
     },
   ];
 
@@ -209,9 +213,9 @@ export default function HomePage() {
       {/* Header row: title + sync pill */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 md:mb-6">
         <div>
-          <h1 className="hidden text-[26px] font-extrabold tracking-tight text-ink md:block">Welcome back</h1>
-          <p className="hidden text-sm text-ink-500 md:mt-0.5 md:block">Scan, clean and export documents in seconds — right from your browser.</p>
-          <h1 className="text-[22px] font-extrabold tracking-tight text-ink sm:hidden">Scanner Home</h1>
+          <h1 className="hidden text-[26px] font-semibold tracking-tight text-ink md:block">Welcome back</h1>
+          <p className="hidden text-sm text-ink-500 md:mt-0.5 md:block">Scan, organize and export documents in your browser.</p>
+          <h1 className="text-[22px] font-semibold tracking-tight text-ink md:hidden">Scanner Home</h1>
         </div>
         <div className="hidden md:block"><HeaderSyncButton /></div>
       </div>
@@ -223,7 +227,7 @@ export default function HomePage() {
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search your documents…"
+          placeholder="Search documents"
           aria-label="Search saved documents"
           data-testid="home-search"
           className="input h-12 rounded-2xl border-ink-100 bg-white pl-11 pr-11 text-[15px] shadow-card placeholder:text-ink-400 focus:border-primary"
@@ -237,31 +241,27 @@ export default function HomePage() {
 
       {/* Quick actions */}
       <section aria-labelledby="quick-actions-title" className="mb-6">
-        <h2 id="quick-actions-title" className="section-title mb-2.5">Quick actions</h2>
+        <h2 id="quick-actions-title" className="section-title mb-3">Quick actions</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {actions.map((a) => (
             <button
               key={a.title}
               type="button"
               onClick={a.onClick}
-              data-testid={`quick-${a.title.toLowerCase().replace(/[^a-z]+/g, '-')}`}
+              data-testid={a.testId}
               className={cn(
                 'group relative flex flex-col items-start gap-3 overflow-hidden rounded-2xl border p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.99]',
                 a.featured ? 'border-primary-200 bg-gradient-to-br from-primary-50 via-white to-white' : 'border-ink-100 bg-white shadow-card',
               )}
             >
-              <span className={cn('flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-[0_8px_16px_-8px_rgba(15,31,28,0.45)]', a.tint)}>
-                <a.icon size={21} strokeWidth={2.2} />
+              <span className={cn('flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br', a.featured ? 'text-white shadow-soft' : 'text-primary-700', a.tint)}>
+                <a.icon size={24} strokeWidth={2} />
               </span>
               <span className="min-w-0">
                 <span className="block text-[14px] font-bold leading-snug text-ink">{a.title}</span>
                 <span className="mt-0.5 block text-[12px] leading-snug text-ink-500">{a.desc}</span>
               </span>
-              {a.featured && (
-                <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-white">
-                  <Sparkles size={11} /> Fast
-                </span>
-              )}
+
             </button>
           ))}
         </div>
@@ -285,9 +285,9 @@ export default function HomePage() {
             }
           }}
           className={cn(
-            'group relative flex cursor-pointer items-center gap-5 overflow-hidden rounded-3xl border-2 border-dashed px-6 py-5 transition-all duration-200',
+            'group relative flex cursor-pointer items-center gap-5 overflow-hidden rounded-2xl border border-dashed px-6 py-5 transition-all duration-200',
             dragDepth > 0
-              ? 'scale-[1.005] border-primary bg-primary-50 shadow-[0_0_0_6px_rgba(25,181,150,0.12)]'
+              ? 'border-primary bg-primary-50'
               : 'border-primary-200/80 bg-gradient-to-r from-primary-50/70 via-white to-white hover:border-primary-300 hover:bg-primary-50/60',
           )}
         >
@@ -295,9 +295,9 @@ export default function HomePage() {
             <UploadCloud size={26} strokeWidth={2} />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-bold text-ink">{dragDepth > 0 ? 'Drop to open the Scanner Editor' : 'Drag & drop photos of handwritten notes or documents'}</p>
+            <p className="text-[15px] font-bold text-ink">{dragDepth > 0 ? 'Drop to open the Scanner Editor' : 'Drop photos or documents here'}</p>
             <p className="mt-0.5 text-[13px] text-ink-500">
-              Drop anywhere on this page — or <span className="font-semibold text-primary-600 underline decoration-primary-300 underline-offset-2">browse files</span>. PDFs open in Merge &amp; Compress. You can also paste from the clipboard (Ctrl/⌘ + V).
+              Drop files anywhere or <span className="font-semibold text-primary-600 underline decoration-primary-300 underline-offset-2">browse files</span>. PDFs open in Merge &amp; Compress. You can also paste from your clipboard.
             </p>
           </div>
           <div className="hidden shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-ink-500 shadow-soft lg:flex">
@@ -313,7 +313,7 @@ export default function HomePage() {
 
       {/* Recent documents */}
       <section aria-labelledby="recent-title">
-        <div className="mb-2.5 flex items-center justify-between">
+        <div className="mb-3 flex items-center justify-between">
           <h2 id="recent-title" className="section-title">Recent documents</h2>
           {docs.length > 0 && (
             <button type="button" onClick={() => navigate('/files')} className="text-[12.5px] font-bold text-primary-600 hover:text-primary-700">

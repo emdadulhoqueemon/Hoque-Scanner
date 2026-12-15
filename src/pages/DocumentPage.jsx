@@ -407,7 +407,7 @@ export default function DocumentPage() {
                   onChange={(e) => setTitleValue(e.target.value)}
                   onBlur={saveTitle}
                   onKeyDown={(e) => { if (e.key === 'Enter') saveTitle(); if (e.key === 'Escape') { setTitleValue(doc.title); setRenaming(false); } }}
-                  className="input h-9 max-w-[280px] text-[17px] font-extrabold"
+                  className="input h-9 max-w-[280px] text-[17px] font-semibold"
                   maxLength={80}
                   aria-label="Document title"
                 />
@@ -415,7 +415,7 @@ export default function DocumentPage() {
               </div>
             ) : (
               <button type="button" onClick={() => setRenaming(true)} className="group flex max-w-full items-center gap-1.5 text-left" title="Rename">
-                <h1 className="truncate text-[21px] font-extrabold tracking-tight text-ink md:text-[25px]">{doc.title || 'Untitled'}</h1>
+                <h1 className="truncate text-[21px] font-semibold tracking-tight text-ink md:text-[25px]">{doc.title || 'Untitled'}</h1>
                 <Pencil size={15} className="shrink-0 text-ink-300 opacity-0 transition-opacity group-hover:opacity-100" />
               </button>
             )}
@@ -462,7 +462,7 @@ export default function DocumentPage() {
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
           <div className="card p-4 sm:p-6">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-[15px] font-extrabold text-ink">A4 sheet preview</h2>
+              <h2 className="text-[15px] font-semibold text-ink">A4 sheet preview</h2>
               <span className="chip bg-primary-50 text-primary-700"><Sparkles size={12} /> Zero watermark</span>
             </div>
             <div className="rounded-xl bg-ink-100/70 p-4 sm:p-8">
@@ -510,7 +510,7 @@ export default function DocumentPage() {
           <div className="card p-4 sm:p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-[15px] font-extrabold text-ink">Pages</h2>
+                <h2 className="text-[15px] font-semibold text-ink">Pages</h2>
                 <p className="text-[12px] text-ink-400">Preview rendered from the stored PDF · tap a page to zoom</p>
               </div>
               <span className="chip bg-primary-50 text-primary-700"><Sparkles size={12} /> Zero watermark</span>
@@ -573,7 +573,7 @@ export default function DocumentPage() {
           <div className="card p-4 sm:p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-[15px] font-extrabold text-ink">Pages</h2>
+                <h2 className="text-[15px] font-semibold text-ink">Pages</h2>
                 <p className="text-[12px] text-ink-400">Drag cards to reorder · tap a page to zoom · changes update the PDF</p>
               </div>
               <button type="button" className="btn-soft px-3 py-2 text-[12.5px]" onClick={() => navigate(`/scan?doc=${doc.id}`)}>
