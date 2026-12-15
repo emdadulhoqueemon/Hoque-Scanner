@@ -65,7 +65,7 @@ function RoutedApp() {
           path="/doc/:id"
           element={
             <Suspense fallback={<AppShell><PageLoader /></AppShell>}>
-              <DocumentPage />
+              <AppShell><DocumentPage /></AppShell>
             </Suspense>
           }
         />

@@ -625,6 +625,47 @@ function filterBW(data, w, h, adjust) {
   return data;
 }
 
+// Normalize the estimated paper illumination per channel without changing ink hue.
+function normalizeLighting(data, w, h) {
+  const { bg, bw, bh, fx, fy } = estimateBackground(data, w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const gx = clamp(Math.floor(x / fx), 0, bw - 1), gy = clamp(Math.floor(y / fy), 0, bh - 1);
+    const b = (gy * bw + gx) * 3, p = (y * w + x) * 4;
+    for (let c = 0; c < 3; c++) data[p+c] = clamp(data[p+c] * Math.min(2.5, 240 / Math.max(24, bg[b+c])), 0, 255);
+  }
+  return data;
+}
+function filterLighten(data, w, h, adjust) {
+  for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) {
+    const v = data[i+c] / 255; data[i+c] = 255 * Math.pow(v, .78);
+  }
+  if (hasAdjust(adjust)) applyAdjustments(data, w, h, adjust);
+  return data;
+}
+function filterEnhance(data, w, h, adjust) {
+  normalizeLighting(data, w, h);
+  for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) data[i+c] = clamp((data[i+c]-128)*1.12+130, 0, 255);
+  unsharpRGB(data, w, h, .45);
+  if (hasAdjust(adjust)) applyAdjustments(data, w, h, adjust);
+  return data;
+}
+function filterNoHandwritten(data, w, h, adjust) {
+  normalizeLighting(data, w, h);
+  for (let i = 0; i < data.length; i += 4) {
+    const r=data[i], g=data[i+1], b=data[i+2], l=.299*r+.587*g+.114*b;
+    const colored = Math.max(r,g,b)-Math.min(r,g,b) > 28 && l > 75;
+    const faint = l > 125 && l < 225;
+    if (colored || faint) for (let c=0;c<3;c++) data[i+c] = Math.round(data[i+c]*.2+255*.8);
+  }
+  if (hasAdjust(adjust)) applyAdjustments(data,w,h,adjust);
+  return data;
+}
+function filterEco(data, w, h, adjust) {
+  filterGray(data,w,h,adjust);
+  for (let i=0;i<data.length;i+=4) { const v=data[i] > 190 ? 255 : Math.min(255, Math.round(data[i] * .8 + 48)); data[i]=data[i+1]=data[i+2]=v; }
+  return data;
+}
+
 /**
  * Enhance an RGBA buffer with a scanner filter and manual adjustments.
  * Returns a NEW Uint8ClampedArray (input is not mutated).
@@ -638,6 +679,11 @@ export function enhanceImage({ data, width, height, filter = 'magic', adjust = n
   const adj = adjust || {};
 
   switch (filter) {
+    case 'lighten': return filterLighten(out, w, h, adj);
+    case 'enhance': return filterEnhance(out, w, h, adj);
+    case 'no-shadow': normalizeLighting(out, w, h); if (hasAdjust(adj)) applyAdjustments(out, w, h, adj); return out;
+    case 'no-handwritten': return filterNoHandwritten(out, w, h, adj);
+    case 'eco': return filterEco(out, w, h, adj);
     case 'magic':
       return filterMagic(out, w, h, adj);
     case 'bw':

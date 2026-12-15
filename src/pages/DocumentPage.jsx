@@ -1,3 +1,4 @@
+import ExportCenter from '../components/ExportCenter.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -59,6 +60,8 @@ export default function DocumentPage() {
   const [renaming, setRenaming] = useState(false);
   const [titleValue, setTitleValue] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [multiOpen, setMultiOpen] = useState(false);
+  const [shareMode, setShareMode] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -392,6 +395,7 @@ export default function DocumentPage() {
 
   return (
     <div className="animate-fade-up">
+      <ExportCenter open={multiOpen} onClose={() => setMultiOpen(false)} initialShare={shareMode} pageCount={isId ? 1 : isPdf ? (pdfDoc?.count || doc.pageCount || 1) : pages.length} getDocument={async () => ({ doc, assets: assetsRef.current })} />
       {/* Header */}
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-2.5">
@@ -448,7 +452,9 @@ export default function DocumentPage() {
               <FileStack size={16} /> <span className="hidden sm:inline">Merge &amp; compress</span>
             </button>
           )}
-          <button type="button" className="btn-primary flex-1 px-4 py-2 text-[13.5px] sm:flex-none" onClick={exportPdf} disabled={exporting || !!busy} data-testid="doc-export-btn">
+          <button type="button" className="btn-white px-3 py-2 text-[13px]" onClick={() => { setShareMode(true); setMultiOpen(true); }} disabled={!!busy}>Share</button>
+          <button type="button" className="btn-primary px-3 py-2 text-[13px]" onClick={() => { setShareMode(false); setMultiOpen(true); }} disabled={!!busy}>Save to Device</button>
+          <button type="button" className="btn-white flex-1 px-4 py-2 text-[13.5px] sm:flex-none" onClick={exportPdf} disabled={exporting || !!busy} data-testid="doc-export-btn">
             {exporting ? <Spinner size={16} /> : <Download size={17} />} Download clean PDF
           </button>
           <button type="button" className="icon-btn text-ink-400 hover:bg-rose-50 hover:text-rose-600" onClick={() => setDeleteOpen(true)} aria-label="Delete document" title="Delete document">

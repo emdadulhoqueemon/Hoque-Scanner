@@ -243,12 +243,18 @@ export default function AppShell({ children, wide = false, bare = false }) {
         <main
           className={cn(
             'mx-auto w-full flex-1',
-            bare ? '' : 'max-w-6xl px-4 pb-[calc(9rem+env(safe-area-inset-bottom,0px))] pt-2 sm:px-6 md:pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] md:pt-6 lg:px-8',
+            bare ? '' : 'max-w-7xl px-4 pb-8 pt-2 sm:px-6 md:pt-5 lg:px-8 lg:pt-7',
             wide && 'max-w-none',
           )}
         >
           {children}
         </main>
+        <footer className="mx-auto w-full max-w-7xl px-4 pb-[calc(9rem+env(safe-area-inset-bottom,0px))] pt-4 text-xs leading-5 text-ink-500 sm:px-6 md:pb-[calc(2rem+env(safe-area-inset-bottom,0px))] lg:px-8">
+          <div className="flex flex-col gap-1 border-t border-ink-200 pt-5 sm:flex-row sm:justify-between sm:gap-4">
+            <span>Developed by Md. Emdadul Hoque</span>
+            <span>Copyright 2027 All Rights Reserved by HoqueScanner</span>
+          </div>
+        </footer>
         <BottomNav />
       </div>
     </div>

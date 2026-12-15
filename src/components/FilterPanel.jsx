@@ -47,7 +47,7 @@ export default function FilterPanel({
           <h3 className="section-title">Enhance</h3>
           {thumbsLoading && <span className="text-[11px] font-medium text-ink-400">Updating previews…</span>}
         </div>
-        <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Scanner filters">
+        <div className="no-scrollbar flex gap-2 overflow-x-auto pb-2" role="radiogroup" aria-label="Scanner filters">
           {FILTERS.map((f) => {
             const active = filter === f.id;
             const Icon = FILTER_ICONS[f.id] || Sparkles;
@@ -61,7 +61,7 @@ export default function FilterPanel({
                 data-testid={`filter-${f.id}`}
                 onClick={() => onFilterChange(f.id)}
                 className={cn(
-                  'group flex min-w-0 flex-col items-center gap-1 rounded-xl border-2 p-1 pb-1.5 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
+                  'group flex w-20 shrink-0 flex-col items-center gap-1 rounded-xl border-2 p-1 pb-1.5 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
                   active ? 'border-primary bg-primary-50 shadow-[0_6px_16px_-10px_rgba(25,181,150,0.9)]' : 'border-transparent bg-ink-50/80 hover:border-ink-200',
                 )}
               >
@@ -86,6 +86,7 @@ export default function FilterPanel({
             );
           })}
         </div>
+        {filter === 'no-handwritten' && <p className="mt-2 text-xs text-amber-700">Fades coloured and light marks, including some printed content. Check the preview before saving.</p>}
       </div>
 
       {/* Manual fine-tuning */}
