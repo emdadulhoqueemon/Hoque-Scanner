@@ -39,7 +39,7 @@ import { rotateDataUrl } from '../lib/pipeline.js';
 import { makeThumb } from '../lib/pipeline.js';
 import { exportDocumentPDF, composeIdCardSheet } from '../lib/pdf.js';
 import { FINAL_LONG_EDGE, renderPage, pdfFilename, describePdfOptions } from '../lib/docActions.js';
-import { PAGE_SIZES, MARGIN_OPTIONS, QUALITY_OPTIONS, DEFAULT_PDF_OPTIONS, PAGE_PRESETS } from '../lib/constants.js';
+import { PAGE_SIZES, MARGIN_OPTIONS, QUALITY_OPTIONS, DEFAULT_PDF_OPTIONS, PAGE_PRESETS, FILTER_LABELS } from '../lib/constants.js';
 import { dataUrlBytes } from '../lib/image.js';
 import { dataURLToCanvas } from '../lib/image.js';
 import { openPdf, renderPdfPage } from '../lib/pdfTools.js';
@@ -65,6 +65,7 @@ export default function DocumentPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [layoutSaving, setLayoutSaving] = useState(false);
   const [sheetPreview, setSheetPreview] = useState(null);
   const [visibleCount, setVisibleCount] = useState(12);
   // Stored-PDF docs (merge / compress results) are previewed by rasterising pages.
@@ -79,6 +80,7 @@ export default function DocumentPage() {
     let cancelled = false;
     setLoadingAssets(true);
     setMissing(false);
+    setAssets(null);
     (async () => {
       const a = await loadAssets(id);
       if (cancelled) return;
@@ -88,6 +90,14 @@ export default function DocumentPage() {
     })();
     return () => { cancelled = true; };
   }, [id, loadAssets]);
+
+  // Metadata can arrive before its assets; retry when sync publishes a new revision.
+  useEffect(() => {
+    if (!missing || !doc) return undefined;
+    let cancelled = false;
+    loadAssets(id).then(a => { if (!cancelled && a) { setAssets(a); setMissing(false); } }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [id, loadAssets, missing, doc?.contentRev, doc?.updatedAt, doc?.fileRevision]);
 
   useEffect(() => {
     setTitleValue(doc?.title || '');
@@ -394,7 +404,7 @@ export default function DocumentPage() {
   const KindIcon = isId ? IdCard : doc.kind === 'pdf' ? FileStack : FileText;
 
   return (
-    <div className="animate-fade-up">
+    <div className="animate-fade-in">
       <ExportCenter open={multiOpen} onClose={() => setMultiOpen(false)} initialShare={shareMode} pageCount={isId ? 1 : isPdf ? (pdfDoc?.count || doc.pageCount || 1) : pages.length} getDocument={async () => ({ doc, assets: assetsRef.current })} />
       {/* Header */}
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
@@ -433,17 +443,17 @@ export default function DocumentPage() {
 
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {!isId && !isPdf && (
-            <button type="button" className="btn-white px-3 py-2 text-[13px]" onClick={() => navigate(`/scan?doc=${doc.id}`)} title="Re-crop or re-filter pages">
+            <button type="button" className="btn-white px-3 py-2 text-[13px]" onClick={() => navigate(`/scan?doc=${doc.id}`)} title="Re-crop or re-filter pages" aria-label="Edit scan">
               <Crop size={16} /> <span className="hidden sm:inline">Edit scan</span>
             </button>
           )}
           {isId && (
-            <button type="button" className="btn-white px-3 py-2 text-[13px]" onClick={() => navigate(`/id?doc=${doc.id}`)}>
+            <button type="button" className="btn-white px-3 py-2 text-[13px]" onClick={() => navigate(`/id?doc=${doc.id}`)} aria-label="Edit card">
               <Crop size={16} /> <span className="hidden sm:inline">Edit card</span>
             </button>
           )}
           {!isPdf && (
-            <button type="button" className="btn-white px-3 py-2 text-[13px]" onClick={() => setSettingsOpen(true)}>
+            <button type="button" className="btn-white px-3 py-2 text-[13px]" onClick={() => setSettingsOpen(true)} aria-label="PDF settings">
               <Settings2 size={16} /> <span className="hidden sm:inline">PDF settings</span>
             </button>
           )}
@@ -485,8 +495,13 @@ export default function DocumentPage() {
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
               <span className="text-[12px] text-ink-400">{describePdfOptions(doc)}</span>
               <div className="flex gap-1.5">
-                <button type="button" className="btn-ghost px-3 py-1.5 text-[12px]" onClick={() => patchAssets((a) => ({ ...a, layout: doc.idLayout === 'side' ? 'stacked' : 'side' }))} disabled>
-                  Layout: {doc.idLayout === 'side' ? 'Side by side' : 'Stacked'}
+                <button type="button" className="btn-ghost px-3 py-1.5 text-[12px]" onClick={async () => {
+                  setLayoutSaving(true);
+                  try { await updateDoc(doc.id, { idLayout: (doc.idLayout || assets.layout) === 'side' ? 'stacked' : 'side' }); toast('Layout updated', { tone: 'success' }); }
+                  catch (err) { toast(err?.message || 'Could not update layout.', { tone: 'error' }); }
+                  finally { setLayoutSaving(false); }
+                }} disabled={layoutSaving}>
+                  {layoutSaving ? 'Updating layout…' : `Layout: ${(doc.idLayout || assets.layout) === 'side' ? 'Side by side' : 'Stacked'}`}
                 </button>
               </div>
             </div>
@@ -625,7 +640,7 @@ export default function DocumentPage() {
                 <div className="flex justify-between"><dt className="text-ink-400">Created</dt><dd className="font-semibold text-ink">{formatDate(doc.createdAt, { withTime: true })}</dd></div>
                 <div className="flex justify-between"><dt className="text-ink-400">Updated</dt><dd className="font-semibold text-ink">{formatDate(doc.updatedAt, { withTime: true })}</dd></div>
                 <div className="flex justify-between"><dt className="text-ink-400">Stored size</dt><dd className="font-semibold text-ink">{formatBytes(totalBytes)}</dd></div>
-                <div className="flex justify-between"><dt className="text-ink-400">Filter</dt><dd className="font-semibold text-ink">{doc.filter === 'magic' ? 'Crystal Clear' : doc.filter === 'bw' ? 'B&W Document' : doc.filter === 'gray' ? 'Grayscale' : 'Original'}</dd></div>
+                <div className="flex justify-between"><dt className="text-ink-400">Filter</dt><dd className="font-semibold text-ink">{FILTER_LABELS[doc.filter] || 'Original'}</dd></div>
               </dl>
             </div>
           </div>

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, CheckCircle2, AlertTriangle, Info, LoaderCircle } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 
@@ -15,11 +16,24 @@ export function Spinner({ className = '', size = 18 }) {
 export function Modal({ open, onClose, title, children, footer, size = 'md', sheetOnMobile = true, hideClose = false }) {
   const titleId = useId();
   const panelRef = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     if (!open) return undefined;
+    const previousFocus = document.activeElement;
     const onKey = (e) => {
-      if (e.key === 'Escape' && onClose) onClose();
+      const panel = panelRef.current;
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (!panel || dialogs[dialogs.length - 1] !== panel.parentElement) return;
+      if (e.key === 'Escape' && closeRef.current) { e.preventDefault(); closeRef.current(); }
+      if (e.key !== 'Tab') return;
+      const focusable = [...panel.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+        .filter(el => el.getClientRects().length > 0);
+      if (!focusable.length) { e.preventDefault(); panel.focus(); return; }
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement) || document.activeElement === panel)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
     };
     document.addEventListener('keydown', onKey);
     const prevOverflow = document.body.style.overflow;
@@ -32,8 +46,9 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', she
       clearTimeout(t);
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = prevOverflow;
+      if (previousFocus?.isConnected) previousFocus.focus?.({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -46,8 +61,9 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', she
     full: 'sm:max-w-[min(96vw,1200px)]',
   };
 
-  return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-labelledby={title ? titleId : undefined}>
+  // A portal keeps the fixed backdrop viewport-relative even inside transformed pages.
+  return createPortal(
+    <div className={cn('fixed inset-0 z-[70] flex justify-center md:items-center md:p-4', sheetOnMobile ? 'items-end' : 'items-center p-4')} role="dialog" aria-modal="true" aria-labelledby={title ? titleId : undefined}>
       <button
         type="button"
         aria-label="Close dialog"
@@ -59,14 +75,14 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', she
         ref={panelRef}
         tabIndex={-1}
         className={cn(
-          'relative flex max-h-[92dvh] w-full flex-col overflow-hidden bg-white shadow-lift outline-none animate-sheet-up sm:animate-pop-in',
-          sheetOnMobile ? 'rounded-t-3xl sm:rounded-3xl' : 'rounded-3xl',
-          'sm:max-h-[86dvh]',
+          'relative flex max-h-[88vh] max-h-[88dvh] w-full flex-col overflow-hidden bg-white shadow-lift outline-none animate-sheet-up md:animate-pop-in',
+          sheetOnMobile ? 'rounded-t-3xl md:rounded-3xl' : 'rounded-3xl',
+          'md:max-h-[85vh] md:max-h-[85dvh]',
           sizes[size] || sizes.md,
         )}
       >
         {(title || !hideClose) && (
-          <div className="flex items-center justify-between gap-3 border-b border-ink-100 px-5 py-4">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-ink-100 px-5 py-4">
             {title ? (
               <h2 id={titleId} className="text-base font-bold text-ink">
                 {title}
@@ -82,9 +98,10 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', she
           </div>
         )}
         <div className={cn("min-h-0 flex-1 overflow-y-auto px-5 py-4", !footer && "pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]")}>{children}</div>
-        {footer && <div className="border-t border-ink-100 bg-white px-5 pb-[calc(1.5rem+var(--safe-bottom))] pt-3">{footer}</div>}
+        {footer && <div className="shrink-0 border-t border-ink-100 bg-white px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-3 md:pb-4">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -126,7 +143,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', 
 /* ------------------------------------------------------------------ */
 export function ToastHost({ toasts, onDismiss }) {
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-3 z-[90] flex flex-col items-center gap-2 px-3 sm:top-5" aria-live="polite">
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(4.5rem+env(safe-area-inset-top,0px))] z-[90] flex flex-col items-center gap-2 px-3 md:top-5" aria-live="polite">
       {toasts.map((t) => {
         const tone = t.tone || 'default';
         return (

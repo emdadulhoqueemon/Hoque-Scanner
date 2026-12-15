@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Share2,
   FileUp,
   Crop,
   SlidersHorizontal,
@@ -80,6 +81,7 @@ export default function ScannerPage() {
   const [exportOpen, setExportOpen] = useState(false);
   const [multiOpen, setMultiOpen] = useState(false);
   const [shareMode, setShareMode] = useState(false);
+  const [initialExportFormat, setInitialExportFormat] = useState('pdf');
   const [filterScope, setFilterScope] = useState('current');
   const [pdfOpts, setPdfOpts] = useState({ ...DEFAULT_PDF_OPTIONS });
   const [exporting, setExporting] = useState(false);
@@ -125,6 +127,7 @@ export default function ScannerPage() {
             if (newPages.length) {
               if (queued.cameraCorners) newPages.forEach((p, i) => { if (queued.cameraCorners[i]) { p.corners = queued.cameraCorners[i]; p.autoDetected = true; } });
               if (queued.cameraCorners) { setTool('filter'); setCameraReview(true); }
+              if (queued.exportFormat === 'docx') { setInitialExportFormat('docx'); setShareMode(false); setMultiOpen(true); }
               setPages(newPages);
               setActiveId(newPages[0].id);
               setTitle(queued.title || (queued.cameraCorners ? defaultDocTitle('scan').replace(/^Scan /, 'Hoque Scanner ') : defaultDocTitle('scan')));
@@ -653,16 +656,17 @@ export default function ScannerPage() {
           <button type="button" className="btn-white hidden px-3 py-2 text-[12.5px] sm:inline-flex" onClick={() => fileInputRef.current?.click()} disabled={!!busyMsg}>
             <Plus size={15} /> Add
           </button>
-          <button type="button" className="btn-white px-3 py-2 text-[13px]" onClick={() => { setShareMode(true); setMultiOpen(true); }} disabled={!!busyMsg || exporting}>Share</button>
-          <button type="button" className="btn-primary px-3 py-2 text-[13px]" onClick={() => { setShareMode(false); setMultiOpen(true); }} disabled={!!busyMsg || exporting}>Save to Device</button>
+          <button type="button" className="btn-white shrink-0 px-2.5 py-2 text-[13px] sm:px-3" onClick={() => { setInitialExportFormat('pdf'); setShareMode(true); setMultiOpen(true); }} disabled={!!busyMsg || exporting} aria-label="Share"><Share2 size={16} /><span className="hidden sm:inline">Share</span></button>
+          <button type="button" className="btn-primary shrink-0 px-2.5 py-2 text-[13px] sm:px-3" onClick={() => { setInitialExportFormat('pdf'); setShareMode(false); setMultiOpen(true); }} disabled={!!busyMsg || exporting} aria-label="Save to Device"><Save size={16} /><span className="hidden sm:inline">Save to Device</span></button>
           <button
             type="button"
-            className="btn-white px-3.5 py-2 text-[13px]"
+            className="btn-white shrink-0 px-2.5 py-2 text-[13px] sm:px-3.5"
+            aria-label="Export PDF"
             onClick={requestExport}
             disabled={!!busyMsg || exporting}
             data-testid="export-btn"
           >
-            <Download size={16} /> <span className="hidden xs:inline sm:inline">Export PDF</span>
+            <Download size={16} /> <span className="hidden lg:inline">Export PDF</span>
           </button>
         </div>
         {(busyMsg || saving || exporting) && (
@@ -836,7 +840,7 @@ export default function ScannerPage() {
         </button>
       </Modal>
 
-      <ExportCenter open={multiOpen} onClose={() => setMultiOpen(false)} initialShare={shareMode} pageCount={pageCount} currentPage={Math.max(0, pages.findIndex(p => p.id === activeId))} getDocument={async () => {
+      <ExportCenter open={multiOpen} onClose={() => setMultiOpen(false)} initialShare={shareMode} initialFormat={initialExportFormat} pageCount={pageCount} currentPage={Math.max(0, pages.findIndex(p => p.id === activeId))} getDocument={async () => {
         const finalPages = await finalizeAllPages(pagesRef.current);
         return { doc: { kind: 'scan', title: title?.trim() || defaultDocTitle('scan'), pdfOptions: pdfOpts }, assets: buildScanAssets(finalPages) };
       }} />

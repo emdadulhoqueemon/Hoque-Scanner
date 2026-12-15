@@ -8,27 +8,31 @@ service cloud.firestore {
       return data.id == docId && data.updatedAt is number && (
         (data.get('deleted', false) == true && data.keys().hasOnly(['id', 'deleted', 'updatedAt', 'changeId', 'cloudVersion'])) ||
         (data.get('deleted', false) == false
-          && data.keys().hasOnly(['id', 'kind', 'title', 'createdAt', 'updatedAt', 'changeId', 'deleted', 'thumb', 'pageCount', 'filter', 'adjust', 'pdfOptions', 'idLayout', 'cloudVersion', 'starred', 'folder', 'tags', 'fileRevision', 'fileParts', 'fileType', 'fileBytes'])
+          && data.keys().hasOnly(['id', 'kind', 'title', 'createdAt', 'updatedAt', 'changeId', 'deleted', 'thumb', 'pageCount', 'filter', 'adjust', 'pdfOptions', 'idLayout', 'cloudVersion', 'starred', 'folder', 'tags', 'fileRevision', 'fileParts', 'fileType', 'fileBytes', 'store', 'contentRev', 'chunkCount', 'blobBytes', 'blobMime'])
           && data.kind in ['scan', 'id', 'pdf']
           && data.title is string && data.title.size() <= 500
-          && (data.thumb == null || (data.thumb is string && data.thumb.size() <= 100000))
-          && data.folder is string && data.folder.size() <= 200
-          && data.tags is list && data.tags.size() <= 50);
+          && (data.get('thumb', null) == null || (data.thumb is string && data.thumb.size() <= 100000))
+          && data.get('folder', '') is string && data.get('folder', '').size() <= 200
+          && data.get('tags', []) is list && data.get('tags', []).size() <= 50);
     }
     match /users/{uid}/documents/{docId} {
       allow read, delete: if owner(uid);
       allow create, update: if owner(uid) && validMetadata(request.resource.data, docId);
       match /pages/{partId} {
         allow read, delete: if owner(uid);
-        allow create, update: if owner(uid)
-          && request.resource.data.keys().hasOnly(['index', 'revision', 'type', 'data', 'id', 'name', 'w', 'h', 'filter', 'adjust'])
-          && request.resource.data.index is int && request.resource.data.index >= 0
-          && request.resource.data.revision is string && request.resource.data.revision.size() <= 100
-          && request.resource.data.type in ['page', 'chunk']
-          && request.resource.data.data is string && request.resource.data.data.size() <= 930000;
+        allow create, update: if owner(uid) && (
+          (request.resource.data.keys().hasOnly(['id', 'role', 'order', 'name', 'data', 'mime', 'bytes', 'w', 'h', 'outW', 'outH', 'filter', 'adjust', 'rotation', 'rev'])
+            && request.resource.data.id == partId
+            && request.resource.data.order is int && request.resource.data.order >= 0
+            && request.resource.data.rev is string && request.resource.data.rev.size() <= 100
+            && request.resource.data.data is string && request.resource.data.data.size() <= 930000)
+          || (request.resource.data.keys().hasOnly(['index', 'revision', 'type', 'data', 'id', 'name', 'w', 'h', 'filter', 'adjust'])
+            && request.resource.data.index is int && request.resource.data.index >= 0
+            && request.resource.data.revision is string && request.resource.data.revision.size() <= 100
+            && request.resource.data.type in ['page', 'chunk']
+            && request.resource.data.data is string && request.resource.data.data.size() <= 930000));
       }
-      // Existing pre-migration chunks remain owner-readable for manual cleanup.
-      match /chunks/{chunkId} { allow read, delete: if owner(uid); allow write: if false; }
+      match /chunks/{chunkId} { allow read, write: if owner(uid); }
     }
     match /users/{uid}/settings/profile {
       allow read, delete: if owner(uid);

@@ -6,7 +6,7 @@ import { useImportQueue } from '../store/ImportContext.jsx';
 import { defaultCardCorners, detectDocumentCorners } from '../lib/engine.js';
 import { trackQuad, videoPoint } from '../lib/focusTracking.js';
 
-const MODES = ['Extract Text', 'To Word', 'Sign', 'Scan', 'Smart Erase', 'ID Cards'];
+const MODES = ['Scan', 'ID Cards', 'To Word', 'Sign'];
 
 export default function LiveCameraHost() {
   const navigate = useNavigate();
@@ -67,7 +67,7 @@ export default function LiveCameraHost() {
     return () => { video.removeEventListener('loadedmetadata', update); video.srcObject = null; };
   }, [open, status]);
   useEffect(() => {
-    if (!open || status !== 'active' || mode !== 'Scan' || !auto) { setCorners(null); tracker.current = null; setReady(false); return; }
+    if (!open || status !== 'active' || !['Scan', 'To Word'].includes(mode) || !auto) { setCorners(null); tracker.current = null; setReady(false); return; }
     const canvas = document.createElement('canvas');
     const timer = setInterval(() => {
       const video = videoRef.current;
@@ -108,7 +108,7 @@ export default function LiveCameraHost() {
   const complete = () => {
     if (!pages.length) return;
     if (isCard && pages.length < 2) { setMessage('Capture both the front and back first.'); return; }
-    queueImport(pages.map(p => p.file), { cameraCorners: pages.map(p => p.corners), autoDetect: auto, cameraCard: isCard });
+    queueImport(pages.map(p => p.file), { cameraCorners: pages.map(p => p.corners), autoDetect: auto, cameraCard: isCard, exportFormat: mode === 'To Word' ? 'docx' : undefined });
     close(); navigate(isCard ? '/id' : '/scan');
   };
   const importFiles = files => {
@@ -117,14 +117,14 @@ export default function LiveCameraHost() {
     if (pdfs.length) { queueImport(pdfs); close(); navigate('/pdf/merge'); return; }
     const images = all.filter(f => f.type.startsWith('image/'));
     if (!images.length) return;
-    queueImport(images, { autoDetect: auto }); close(); navigate('/scan');
+    queueImport(images, { autoDetect: auto, exportFormat: mode === 'To Word' ? 'docx' : undefined }); close(); navigate('/scan');
   };
   const selectMode = next => {
     setMessage('');
     if (next === 'ID Cards') { setMode(next); setChoosingCard(true); setCardChoice(null); setPages([]); }
-    else if (next === 'Scan') { setMode(next); setChoosingCard(false); setPages([]); }
+    else if (next === 'Scan' || next === 'To Word') { setMode(next); setChoosingCard(false); setPages([]); }
     else if (next === 'Sign') { close(); navigate('/pdf/studio'); }
-    else setMessage(`${next} is not available yet. You can scan and export a PDF instead.`);
+    
   };
   const frame = isCard ? defaultCardCorners(dimensions.width, dimensions.height) : corners;
   if (!open) return null;
@@ -152,9 +152,9 @@ export default function LiveCameraHost() {
       {choosingCard && <div className="absolute inset-0 overflow-auto bg-[#0b1715]/95 p-6"><button onClick={() => setChoosingCard(false)} className="mb-5 flex items-center gap-2 text-sm"><ArrowLeft size={17}/> Back</button><h2 className="text-xl font-extrabold">Choose a document</h2><p className="mt-1 text-sm text-white/60">ID cards and licences use a standard card frame.</p><div className="mt-4 grid grid-cols-2 gap-2">{['General','Driver License','ID Card','Passport'].map(c => <button key={c} onClick={() => setCardChoice(c)} className={`rounded-xl border p-3 text-left font-bold ${cardChoice === c ? 'border-emerald-400 bg-emerald-500/20' : 'border-white/20'}`}>{c}</button>)}</div><div className="mx-auto my-5 flex h-36 w-28 flex-col justify-center gap-2 rounded-lg bg-white p-3 shadow-xl"><div className="h-9 rounded bg-emerald-100"/><div className="h-9 rounded bg-emerald-100"/></div><button disabled={!cardChoice} onClick={() => { setChoosingCard(false); if (cardChoice === 'General' || cardChoice === 'Passport') { setMode('Scan'); setMessage('Use Scan to capture this document.'); } }} className="w-full rounded-xl bg-emerald-500 p-3 font-bold disabled:opacity-40">Make it now</button></div>}
     </div>
     <div className="bg-[#101b19] px-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-3">
-      {ready && !message && mode === 'Scan' && <p role="status" className="mb-2 text-center text-xs font-bold text-emerald-300">Document stable · ready to capture</p>}
+      {ready && !message && (mode === 'Scan' || mode === 'To Word') && <p role="status" className="mb-2 text-center text-xs font-bold text-emerald-300">Document stable · ready to capture</p>}
       {message && <p role="status" className="mb-2 text-center text-xs text-white/80">{message}</p>}
-      {mode === 'Scan' && <div className="mb-2 flex justify-center"><div className="flex rounded-full bg-black/30 p-1 text-xs font-bold"><button className={`rounded-full px-4 py-1.5 ${!batch ? 'bg-white text-ink' : ''}`} onClick={() => setBatch(false)}>Single</button><button className={`rounded-full px-4 py-1.5 ${batch ? 'bg-white text-ink' : ''}`} onClick={() => setBatch(true)}>Batch</button></div></div>}
+      {(mode === 'Scan' || mode === 'To Word') && <div className="mb-2 flex justify-center"><div className="flex rounded-full bg-black/30 p-1 text-xs font-bold"><button className={`rounded-full px-4 py-1.5 ${!batch ? 'bg-white text-ink' : ''}`} onClick={() => setBatch(false)}>Single</button><button className={`rounded-full px-4 py-1.5 ${batch ? 'bg-white text-ink' : ''}`} onClick={() => setBatch(true)}>Batch</button></div></div>}
       <div className="mb-4 flex gap-5 overflow-x-auto whitespace-nowrap px-2 py-2 text-xs font-bold" aria-label="Camera modes">{MODES.map(m => <button key={m} className={m === mode ? 'text-emerald-400' : 'text-white/65'} onClick={() => selectMode(m)}>{m}</button>)}</div>
       <div className="mx-auto flex max-w-sm items-center justify-between gap-2"><button className="flex w-20 flex-col items-center gap-1 text-[11px]" onClick={() => { close(); navigate('/tools'); }}><Grid2X2 size={22}/>All Features</button><button onClick={capture} disabled={status !== 'active' || (isCard && pages.length >= 2)} aria-label="Capture page" className={`flex h-[74px] w-[74px] items-center justify-center rounded-full border-4 border-emerald-400 bg-white/10 disabled:opacity-40 ${ready ? 'shadow-[0_0_22px_rgba(45,240,194,.8)]' : ''}`}><span className="h-[54px] w-[54px] rounded-full bg-white" /></button><button className="flex w-20 flex-col items-center gap-1 text-[11px]" onClick={() => fileRef.current?.click()}><ImagePlus size={22}/>Import Images / Files</button></div>
       <input ref={fileRef} type="file" accept="image/*,application/pdf,.pdf" multiple className="hidden" onChange={e => { importFiles(e.target.files); e.target.value = ''; }}/>
