@@ -24,3 +24,29 @@ describe('live camera focus', () => {
     expect(quad).not.toBeNull(); expect(quad[0].x).toBeGreaterThan(.2);
   });
 });
+
+describe('camera interpolation and fallback motion', () => {
+  it('converges smoothly to a moving target without leaving the frame', async () => {
+    const { springQuad } = await import('../src/lib/focusTracking.js');
+    let state = springQuad(null, square(.1), null, 1/60);
+    for (let i = 0; i < 120; i++) state = springQuad(state.corners, square(.5), state.velocities, 1/60);
+    expect(state.corners[0].x).toBeCloseTo(.5, 2);
+    expect(state.corners.every(p => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1)).toBe(true);
+    expect(springQuad(state.corners, null, state.velocities, 1/60).corners).toBeNull();
+  });
+  it('measures pixel motion without reporting the first sample', async () => {
+    const { opticalMotion } = await import('../src/lib/focusTracking.js');
+    expect(opticalMotion(null, new Uint8Array([1, 2]))).toBeNull();
+    expect(opticalMotion(new Uint8Array([1, 2]), new Uint8Array([11, 12]))).toBe(10);
+  });
+  it('marks dense partial content as content, not as a full page', () => {
+    const w=160, h=120, data=new Uint8ClampedArray(w*h*4).fill(240);
+    for (let y=25; y<95; y++) for (let x=30; x<130; x++) {
+      const i=(y*w+x)*4; const ink=(y%12<3 && x%9<5); data[i]=data[i+1]=data[i+2]=ink?20:240; data[i+3]=255;
+    }
+    const result=detectDocumentCorners(data,w,h,{detailed:true});
+    expect(result?.kind).toBe('content');
+    expect(result.corners[0].x).toBeLessThan(.3);
+    expect(detectDocumentCorners(data,w,h)).toBeNull();
+  });
+});

@@ -225,3 +225,25 @@
 
 @keyframes capture-sweep { from { top: 10%; opacity: .9; } to { top: 90%; opacity: 0; } }
 .capture-sweep { animation: capture-sweep 450ms ease-out forwards; }
+
+/* Camera overlays use composited properties and respect reduced motion. */
+.camera-modes { padding-inline: calc(50% - 42px); scrollbar-width: none; }
+.camera-modes::-webkit-scrollbar { display: none; }
+.camera-mode { width: 84px; scroll-snap-align: center; }
+.camera-search { animation: camera-search-breathe 1.8s ease-in-out infinite alternate; }
+.camera-flash { animation: camera-flash 120ms ease-out forwards; }
+.camera-thumbnail { animation: camera-thumbnail-in 380ms cubic-bezier(.2,.8,.2,1) both; transform-origin: bottom right; }
+.camera-badge { animation: camera-badge-in 350ms cubic-bezier(.2,1.5,.4,1) both; }
+@keyframes camera-search-breathe { from { transform: scale(.92); opacity: .45; } to { transform: scale(1.04); opacity: .9; } }
+@keyframes camera-flash { from { opacity: .8; } to { opacity: 0; } }
+@keyframes camera-thumbnail-in { from { transform: perspective(500px) translate(-40px,-55px) rotateY(-24deg) scale(1.5); opacity: .2; } to { transform: perspective(500px) translate(0,0) rotateY(0) scale(1); opacity: 1; } }
+@keyframes camera-badge-in { from { transform: scale(.3); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .camera-search, .camera-flash, .camera-thumbnail, .camera-badge { animation: none; } .camera-flash { opacity: 0; } }
+
+.camera-search::before, .camera-search::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#2be4bd,#2be4bd) left top/25px 2px no-repeat, linear-gradient(#2be4bd,#2be4bd) left top/2px 25px no-repeat, linear-gradient(#2be4bd,#2be4bd) right top/25px 2px no-repeat, linear-gradient(#2be4bd,#2be4bd) right top/2px 25px no-repeat; }
+.camera-search::after { transform: rotate(180deg); }
+.studio-enter { animation: studio-enter 220ms ease-out both; }
+.studio-page { animation: studio-page-in 160ms ease-out both; will-change: transform, opacity; }
+@keyframes studio-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes studio-page-in { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .studio-enter, .studio-page { animation: none; } }
