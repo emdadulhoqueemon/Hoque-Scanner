@@ -6,7 +6,7 @@
 // workers are unavailable (very old browsers, unit tests).
 // ============================================================================
 
-import { enhanceImage, warpPerspective } from './engine.js';
+import { enhanceImage, warpPerspective, detectDocumentCorners } from './engine.js';
 
 let workers = [];
 let rr = 0;
@@ -112,6 +112,17 @@ export async function warpBufferAsync(payload) {
     }
   }
   return warpPerspective(payload);
+}
+
+/** Detect a page without blocking camera controls. */
+export async function detectCornersAsync({ data, width, height, options }) {
+  const copy = new Uint8ClampedArray(data);
+  const job = runInWorker('detect', { data: copy, width, height, options }, [copy.buffer]);
+  if (job) {
+    try { return (await job).corners; }
+    catch (err) { if (err?.message !== 'worker-unavailable' && !workersBroken) throw err; }
+  }
+  return detectDocumentCorners(data, width, height, options);
 }
 
 /** Warm up the worker pool so the first filter click is instant. */
