@@ -209,3 +209,7 @@
     scroll-behavior: auto !important;
   }
 }
+
+@keyframes camera-sweep { 0%, 100% { top: 20%; opacity: .3; } 50% { top: 80%; opacity: .8; } }
+.camera-sweep { animation: camera-sweep 3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .camera-sweep { animation: none; top: 50%; } }

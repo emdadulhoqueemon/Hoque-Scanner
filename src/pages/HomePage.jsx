@@ -213,7 +213,7 @@ export default function HomePage() {
           <p className="hidden text-sm text-ink-500 md:mt-0.5 md:block">Scan, clean and export documents in seconds — right from your browser.</p>
           <h1 className="text-[22px] font-extrabold tracking-tight text-ink sm:hidden">Scanner Home</h1>
         </div>
-        <HeaderSyncButton />
+        <div className="hidden md:block"><HeaderSyncButton /></div>
       </div>
 
       {/* Search bar */}

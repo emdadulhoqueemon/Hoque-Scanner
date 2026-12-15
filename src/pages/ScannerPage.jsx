@@ -82,6 +82,8 @@ export default function ScannerPage() {
   const [exportProgress, setExportProgress] = useState(0);
   const [pendingNav, setPendingNav] = useState(null);
   const [showPages, setShowPages] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const [cameraReview, setCameraReview] = useState(false);
   const [applyAllBusy, setApplyAllBusy] = useState(false);
 
   const fileInputRef = useRef(null);
@@ -112,14 +114,16 @@ export default function ScannerPage() {
           if (queued?.files?.length) {
             const { pages: newPages, errors } = await ingestImageFiles(
               queued.files.slice(0, MAX_BATCH_FILES),
-              { filter: queued.filter || settings.defaultFilter || 'magic' },
+              { filter: queued.filter || settings.defaultFilter || 'magic', autoDetect: queued.autoDetect !== false },
               (done, total) => setBusyMsg(`Reading image ${done} of ${total}…`),
             );
             if (errors.length) toast(errors[0] + (errors.length > 1 ? ` (+${errors.length - 1} more)` : ''), { tone: 'error', duration: 5000 });
             if (newPages.length) {
+              if (queued.cameraCorners) newPages.forEach((p, i) => { if (queued.cameraCorners[i]) { p.corners = queued.cameraCorners[i]; p.autoDetected = true; } });
+              if (queued.cameraCorners) { setTool('filter'); setCameraReview(true); }
               setPages(newPages);
               setActiveId(newPages[0].id);
-              setTitle(queued.title || defaultDocTitle('scan'));
+              setTitle(queued.title || (queued.cameraCorners ? defaultDocTitle('scan').replace(/^Scan /, 'Hoque Scanner ') : defaultDocTitle('scan')));
               setCreatedAt(Date.now());
               setDirty(true);
               setSaved(false);
@@ -705,7 +709,7 @@ export default function ScannerPage() {
               <div className="card relative flex items-center justify-center overflow-hidden bg-ink-50/60 p-3 sm:p-5" style={{ minHeight: 260 }}>
                 {previewFresh ? (
                   <img
-                    src={preview.dataUrl}
+                    src={comparing ? activePage.source : preview.dataUrl}
                     alt={`Preview of page ${activeIndex + 1}`}
                     className="max-h-[62dvh] w-auto max-w-full rounded-lg bg-white object-contain shadow-lift"
                     data-testid="filter-preview"
@@ -717,6 +721,7 @@ export default function ScannerPage() {
                     <span className="text-xs font-semibold">Rendering preview…</span>
                   </div>
                 )}
+                {previewFresh && <button type="button" className="absolute right-3 top-3 rounded-full bg-white/90 px-3 py-2 text-xs font-bold text-ink shadow-soft" onPointerDown={() => setComparing(true)} onPointerUp={() => setComparing(false)} onPointerCancel={() => setComparing(false)} onPointerLeave={() => setComparing(false)} onContextMenu={e => e.preventDefault()}>Hold to compare original</button>}
                 {previewFresh && (
                   <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide text-ink-500 shadow-soft">
                     {activePage.filter === 'magic' ? 'Crystal Clear' : activePage.filter === 'bw' ? 'B&W Document' : activePage.filter === 'gray' ? 'Grayscale' : 'Original'}
@@ -781,16 +786,17 @@ export default function ScannerPage() {
       </div>
 
       {/* ---------- Bottom action bar ---------- */}
-      <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-3 py-2.5 backdrop-blur md:px-6">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-3 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] backdrop-blur md:px-6">
         <div className="mx-auto flex w-full max-w-6xl items-center gap-2">
           <span className="mr-auto hidden items-center gap-1.5 text-[12px] font-medium text-ink-400 md:flex">
             <Sparkles size={14} className="text-primary" /> Enhanced with {activePage?.filter === 'magic' ? 'Crystal Clear' : activePage?.filter === 'bw' ? 'B&W Document' : activePage?.filter === 'gray' ? 'Grayscale' : 'Original'} · rendered at 200 DPI for PDF
           </span>
-          <button type="button" className="btn-white flex-1 sm:flex-none sm:px-5" onClick={() => saveDocument()} disabled={saving || !!busyMsg || !dirty} data-testid="save-btn">
+          <button type="button" className="btn-white min-h-[52px] flex-1 sm:flex-none sm:px-5" onClick={() => saveDocument()} disabled={saving || !!busyMsg || !dirty} data-testid="save-btn">
             {saving ? <Spinner size={16} /> : dirty ? <Save size={17} /> : <Check size={17} className="text-primary" />}
             <span data-testid="save-label">{saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}</span>
           </button>
-          <button type="button" className="btn-primary flex-1 sm:flex-none sm:px-6" onClick={requestExport} disabled={!!busyMsg || exporting} data-testid="export-btn-bottom">
+          {cameraReview && <button type="button" className="btn-soft min-h-[52px]" onClick={async () => { const result = dirty ? await saveDocument() : { id: docId }; if (result?.id) navigate('/files'); }} disabled={saving || !!busyMsg} aria-label="Save and go to Files"><Check size={20} /></button>}
+          <button type="button" className="btn-primary min-h-[52px] flex-1 sm:flex-none sm:px-6" onClick={requestExport} disabled={!!busyMsg || exporting} data-testid="export-btn-bottom">
             <FileText size={17} /> Export clean PDF
           </button>
         </div>
