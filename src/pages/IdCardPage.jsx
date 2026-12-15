@@ -23,6 +23,7 @@ import {
   Search,
 } from 'lucide-react';
 import { useApp } from '../store/AppStore.jsx';
+import { useImportQueue } from '../store/ImportContext.jsx';
 import { useCloud } from '../store/CloudSyncProvider.jsx';
 import { getDocMeta } from '../lib/db.js';
 import { hydrateCloudPage } from '../lib/cloudCodec.js';
@@ -49,6 +50,7 @@ export default function IdCardPage() {
   const navigate = useNavigate();
   const { saveDoc, saveAssets, loadAssets, toast } = useApp();
   const { settings } = useCloud();
+  const { consumeImport } = useImportQueue();
 
   const [step, setStep] = useState(0);
   const [front, setFront] = useState(null); // page draft or null
@@ -95,6 +97,20 @@ export default function IdCardPage() {
     const hashQuery = window.location.hash.split('?')[1] || '';
     const params = new URLSearchParams(hashQuery);
     const docParam = params.get('doc');
+    const queued = consumeImport();
+    if (!docParam && queued?.cameraCard && queued.files?.length === 2) {
+      initPromise.current = (async () => {
+        setBusyMsg('Preparing card sides…');
+        try {
+          const [f, b] = await Promise.all(queued.files.map(file => ingestImageFile(file, { idCard: true, autoDetect: false, filter })));
+          const whole = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+          setFront({ ...f, corners: whole }); setBack({ ...b, corners: whole });
+          setStep(2); setDirty(true); setSaved(false);
+        } catch (error) { toast(error?.message || 'Could not prepare card sides.', { tone: 'error' }); }
+        finally { setBusyMsg(''); }
+      })();
+      return;
+    }
     if (!docParam) return;
     initPromise.current = (async () => {
       setBusyMsg('Loading ID card…');
@@ -425,6 +441,7 @@ export default function IdCardPage() {
       </header>
 
       {docId && <div className="mx-auto w-full max-w-5xl px-4 pt-3"><button className="btn-white" disabled={dirty} title={dirty ? 'Save changes first' : 'Sign saved ID card'} onClick={() => navigate(`/pdf/studio?doc=${encodeURIComponent(docId)}`)}>Sign saved ID card PDF</button>{dirty && <span className="ml-2 text-xs">Save changes first</span>}</div>}
+      {!docId && step < 2 && <div className="mx-auto w-full max-w-5xl px-4 pt-3"><button type="button" className="btn-white" onClick={() => window.dispatchEvent(new CustomEvent('open-live-camera', { detail: { mode: 'id' } }))}>Open live ID camera</button></div>}
       {/* Body */}
       <div className="mx-auto w-full max-w-5xl flex-1 px-3 pb-36 pt-4 sm:px-4 md:pb-10">
         {/* ---------- Step 0/1: upload + crop ---------- */}
@@ -677,7 +694,7 @@ export default function IdCardPage() {
 
       {/* Bottom action bar */}
       {step < 2 ? (
-        <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-3 py-2.5 backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-3 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] backdrop-blur">
           <div className="mx-auto flex w-full max-w-5xl items-center gap-2">
             <button type="button" className="btn-white px-4" onClick={goBack}>
               <ArrowLeft size={16} /> <span className="hidden sm:inline">Back</span>
@@ -695,13 +712,13 @@ export default function IdCardPage() {
           </div>
         </div>
       ) : (
-        <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-3 py-2.5 backdrop-blur md:static md:border-0 md:bg-transparent md:px-0 md:py-4">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-3 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] backdrop-blur md:static md:border-0 md:bg-transparent md:px-0 md:py-4">
           <div className="mx-auto flex w-full max-w-5xl items-center gap-2 md:justify-end md:px-4">
-            <button type="button" className="btn-white flex-1 sm:flex-none sm:px-5" onClick={saveCard} disabled={saving || saved || exporting} data-testid="id-save-btn">
+            <button type="button" className="btn-white min-h-[52px] flex-1 sm:flex-none sm:px-5" onClick={saveCard} disabled={saving || saved || exporting} data-testid="id-save-btn">
               {saving ? <Spinner size={16} /> : saved ? <Check size={17} className="text-primary" /> : <Save size={17} />}
               {saving ? 'Saving…' : saved ? 'Saved' : 'Save to Files'}
             </button>
-            <button type="button" className="btn-primary flex-1 h-11 rounded-xl text-[14.5px] sm:flex-none sm:px-6" onClick={exportPdf} disabled={exporting} data-testid="id-export-btn-bottom">
+            <button type="button" className="btn-primary min-h-[52px] flex-1 rounded-xl text-[14.5px] sm:flex-none sm:px-6" onClick={exportPdf} disabled={exporting} data-testid="id-export-btn-bottom">
               {exporting ? <Spinner size={17} /> : <Download size={17} />}
               {exporting ? 'Building PDF…' : 'Download clean PDF'}
             </button>

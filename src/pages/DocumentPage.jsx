@@ -628,7 +628,7 @@ export default function DocumentPage() {
 
       {/* Sticky save bar when dirty */}
       {dirty && (
-        <div className="safe-bottom fixed inset-x-3 bottom-[84px] z-30 md:inset-x-auto md:right-6 md:bottom-6">
+        <div className="fixed inset-x-3 bottom-[calc(84px+env(safe-area-inset-bottom,0px))] z-30 md:inset-x-auto md:right-6 md:bottom-6">
           <div className="mx-auto flex max-w-md items-center gap-2 rounded-2xl border border-ink-100 bg-white p-2 pl-4 shadow-dock">
             <span className="flex-1 text-[12.5px] font-semibold text-ink-600">You have unsaved changes</span>
             <button type="button" className="btn-ghost px-3 py-2 text-[12.5px]" onClick={() => { setAssets(null); loadAssets(doc.id).then((a) => { setAssets(a); setDirty(false); }); }} disabled={saving}>

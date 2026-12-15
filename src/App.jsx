@@ -6,6 +6,7 @@ import { ImportProvider } from './store/ImportContext.jsx';
 import AppShell from './components/Layout.jsx';
 import { ToastHost, Spinner } from './components/ui.jsx';
 import { AccountModalHost } from './components/CloudUi.jsx';
+import LiveCameraHost from './components/LiveCamera.jsx';
 import { warmWorkers } from './lib/workerPool.js';
 
 import HomePage from './pages/HomePage.jsx';
@@ -80,6 +81,7 @@ function RoutedApp() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <AccountModalHost />
+      <LiveCameraHost />
       <ToastHost toasts={toasts} onDismiss={dismissToast} />
     </>
   );

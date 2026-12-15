@@ -1,5 +1,5 @@
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { House, Files, Wrench, CircleUserRound, ScanLine, Plus, CloudCheck } from 'lucide-react';
+import { House, Files, Wrench, CircleUserRound, ScanLine, Plus, CloudCheck, Camera } from 'lucide-react';
 import { Logo, LogoMark } from './Logo.jsx';
 import { UserAvatar, GoogleMark } from './CloudUi.jsx';
 import { useCloud } from '../store/CloudSyncProvider.jsx';
@@ -129,7 +129,7 @@ export function BottomNav() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[max(0.65rem,var(--safe-bottom))] pt-2 md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[calc(0.65rem+env(safe-area-inset-bottom,0px))] pt-2 md:hidden"
       aria-label="Main"
     >
       <div className="relative flex w-full max-w-md items-center justify-between rounded-[26px] border border-ink-100/80 bg-white/95 px-2 py-2 shadow-dock backdrop-blur-lg">
@@ -140,14 +140,12 @@ export function BottomNav() {
         <button
           type="button"
           onClick={() => {
-            queueImport(null);
-            // Hard navigation via hash keeps behavior consistent with HashRouter
-            window.location.hash = '#/scan';
+            window.dispatchEvent(new CustomEvent('open-live-camera'));
           }}
-          aria-label="New scan"
+          aria-label="Open live camera"
           className="relative -mt-7 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-primary-600 text-white shadow-[0_10px_22px_-8px_rgba(25,181,150,0.95)] ring-4 ring-white transition-transform active:scale-95"
         >
-          <ScanLine size={24} strokeWidth={2.2} />
+          <Camera size={25} strokeWidth={2.2} />
         </button>
 
         {NAV_ITEMS.slice(2).map((item) => (
