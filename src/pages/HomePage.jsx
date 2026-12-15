@@ -27,7 +27,7 @@ import { cn, formatDate } from '../lib/utils.js';
 import { downloadDocPdf, describePdfOptions } from '../lib/docActions.js';
 import { DOC_KINDS, MAX_BATCH_FILES } from '../lib/constants.js';
 
-const ACCEPT_ALL = 'image/*,application/pdf';
+const ACCEPT_ALL = 'image/*,application/pdf,.pdf';
 const ACCEPT_IMAGES = 'image/*';
 
 export default function HomePage() {
@@ -81,14 +81,14 @@ export default function HomePage() {
         return;
       }
       if (pdfs.length > 0) {
-        queueImport(pdfs.slice(0, MAX_BATCH_FILES), { kind: 'pdf' });
+        queueImport(pdfs.slice(0, MAX_BATCH_FILES), { kind: 'pdf', autoDetect: true });
         navigate('/pdf/merge');
         if (images.length > 0) {
           toast(`${images.length} image${images.length > 1 ? 's were' : ' was'} skipped — drop images on their own to scan them.`);
         }
         return;
       }
-      queueImport(images.slice(0, MAX_BATCH_FILES), { kind: 'scan' });
+      queueImport(images.slice(0, MAX_BATCH_FILES), { kind: 'scan', autoDetect: true });
       navigate('/scan');
     },
     [navigate, queueImport, toast],
@@ -97,11 +97,26 @@ export default function HomePage() {
   const onDrop = useCallback(
     (e) => {
       e.preventDefault();
+      e.stopPropagation();
       setDragDepth(0);
       handleFiles(e.dataTransfer?.files);
     },
     [handleFiles],
   );
+
+  // Prevent the browser from navigating away when files are dropped outside the target.
+  useEffect(() => {
+    const prevent = (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); };
+    const drop = (e) => {
+      if (!e.dataTransfer?.types?.includes('Files')) return;
+      e.preventDefault();
+      setDragDepth(0);
+      handleFiles(e.dataTransfer.files);
+    };
+    window.addEventListener('dragover', prevent);
+    window.addEventListener('drop', drop);
+    return () => { window.removeEventListener('dragover', prevent); window.removeEventListener('drop', drop); };
+  }, [handleFiles]);
 
   // Paste images anywhere on Home to scan them
   useEffect(() => {
@@ -299,9 +314,6 @@ export default function HomePage() {
             <p className="mt-0.5 text-[13px] text-ink-500">
               Drop files anywhere or <span className="font-semibold text-primary-600 underline decoration-primary-300 underline-offset-2">browse files</span>. PDFs open in Merge &amp; Compress. You can also paste from your clipboard.
             </p>
-          </div>
-          <div className="hidden shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-ink-500 shadow-soft lg:flex">
-            <ShieldCheck size={13} className="text-primary" /> Processed on-device
           </div>
         </div>
       </section>

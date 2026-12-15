@@ -33,8 +33,7 @@ function SidebarAccount() {
       >
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink-50"><GoogleMark size={16} /></span>
         <span className="min-w-0 leading-tight">
-          <span className="block text-[12.5px] font-bold text-ink">Sync to Cloud</span>
-          <span className="block text-[10.5px] font-medium text-ink-400">Sync PC ↔ mobile</span>
+          <span className="block text-[12.5px] font-bold text-ink">Sign in</span>
         </span>
       </button>
     );
@@ -103,16 +102,7 @@ export function Sidebar() {
 
       <div className="mt-auto">
         <SidebarAccount />
-        <div className="rounded-2xl bg-gradient-to-br from-primary-50 to-primary-100/60 p-4">
-          <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-white text-primary shadow-soft">
-            <ScanLine size={18} />
-          </div>
-          <p className="text-[13px] font-bold text-ink-800">On-device by default</p>
-          <p className="mt-0.5 text-xs leading-relaxed text-ink-500">Your files stay here unless you choose to sync them.</p>
-          <button type="button" className="btn-primary mt-3 w-full py-2 text-[13px]" onClick={() => navigate('/scan')}>
-            <Plus size={16} /> New Scan
-          </button>
-        </div>
+
       </div>
     </aside>
   );

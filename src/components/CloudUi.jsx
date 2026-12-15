@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CloudCheck, CloudOff, CloudUpload, LogOut, RefreshCw, AlertTriangle, Settings2 } from 'lucide-react';
+import { CloudCheck, CloudOff, CloudUpload, LogOut, RefreshCw, AlertTriangle, Settings2, Eye, EyeOff } from 'lucide-react';
 import { useCloud } from '../store/CloudSyncProvider.jsx';
 import { Spinner, Modal } from './ui.jsx';
 import { cn, formatDate } from '../lib/utils.js';
@@ -32,7 +32,7 @@ export function GoogleSignInButton({ className = '', label = 'Sign in with Googl
       data-testid="google-signin-btn"
       title={configured ? 'Sign in with your Google account to sync across devices' : 'Add your Firebase keys in src/firebase.js to enable Google Sign-In'}
       className={cn(
-        'inline-flex h-11 items-center justify-center gap-2.5 rounded-xl border border-ink-200 bg-white px-4 text-[14px] font-bold text-ink shadow-soft transition-all hover:border-ink-300 hover:bg-ink-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex h-11 whitespace-nowrap items-center justify-center gap-2.5 rounded-xl border border-ink-200 bg-white px-4 text-[14px] font-bold text-ink shadow-soft transition-all hover:border-ink-300 hover:bg-ink-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50',
         block && 'w-full',
         className,
       )}
@@ -126,8 +126,8 @@ export function HeaderSyncButton() {
           {busyAuth ? <Spinner size={15} className="text-primary" /> : <GoogleMark size={15} />}
         </span>
         <span className="leading-tight">
-          <span className="block text-[12px] font-bold text-primary-800">{busyAuth ? 'Signing in…' : 'Sync to Cloud'}</span>
-          <span className="block text-[10.5px] font-medium text-primary-700/70">Local only · optional sign in</span>
+          <span className="block text-[12px] font-bold text-primary-800">{busyAuth ? 'Signing in…' : 'Sign in'}</span>
+          <span className="block text-[10.5px] font-medium text-primary-700/70">Sign in to your account</span>
         </span>
       </button>
     );
@@ -217,13 +217,12 @@ export function AccountCard() {
           <div className="min-w-0 flex-1">
             <h2 className="text-[16px] font-semibold text-ink">Sync across your devices</h2>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-500">
-              Sign in to sync document pages, PDFs, metadata, preferences and saved signatures across devices. Original high-resolution photos remain on this device.
+              Sign in to access and sync your documents across devices.
             </p>
           </div>
         </div>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-          <GoogleSignInButton />
-          <span className="text-[12px] leading-relaxed text-ink-400">Guest mode remains available. Compressed pages and PDFs are stored in your Firestore account.</span>
+          <GoogleSignInButton block />
         </div>
         <EmailAuthForm />
         {initError && <p className="mt-3 text-[12px] font-semibold text-rose-600">{initError}</p>}
@@ -288,9 +287,6 @@ export function AccountCard() {
         ))}
       </div>
 
-      <p className="mt-3 text-[11.5px] leading-relaxed text-ink-400">
-        Compressed scan pages, PDF data and metadata sync to Firestore. Full-resolution source photos remain on this device. Firestore quotas apply.
-      </p>
     </section>
   );
 }
@@ -300,10 +296,11 @@ function EmailAuthForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [signup, setSignup] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   return <form className="mt-4 grid gap-2 rounded-xl bg-ink-50 p-3" onSubmit={async e => { e.preventDefault(); if (await emailAuth(email, password, signup)) setPassword(''); }}>
     <p className="text-sm font-bold">{signup ? 'Create an email account' : 'Sign in with email'}</p>
     <label className="text-xs font-bold">Email<input className="input mt-1 w-full" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
-    <label className="text-xs font-bold">Password<input className="input mt-1 w-full" type="password" autoComplete={signup ? 'new-password' : 'current-password'} required minLength={6} value={password} onChange={e => setPassword(e.target.value)} /></label>
+    <label className="text-xs font-bold">Password<span className="relative block"><input className="input mt-1 w-full pr-11" type={showPassword ? 'text' : 'password'} autoComplete={signup ? 'new-password' : 'current-password'} required minLength={6} value={password} onChange={e => setPassword(e.target.value)} /><button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-500" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(v => !v)}>{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button></span></label>
     <div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={busyAuth} type="submit">{signup ? 'Create account' : 'Sign in'}</button><button type="button" className="btn-white" onClick={() => setSignup(!signup)}>{signup ? 'Already have an account?' : 'Create account'}</button></div>
   </form>;
 }

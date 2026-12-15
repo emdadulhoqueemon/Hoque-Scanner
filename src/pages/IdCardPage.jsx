@@ -333,7 +333,7 @@ export default function IdCardPage() {
       setDirty(false);
       setTitle(meta.title);
       setExportProgress(100);
-      toast(`ID card PDF ready — 1 page, 300 DPI, no watermark`, { tone: 'success' });
+      toast(`ID card PDF ready`, { tone: 'success' });
     } catch (err) {
       toast(err?.message || 'Could not export the ID card PDF.', { tone: 'error', duration: 5000 });
     } finally {
@@ -581,7 +581,7 @@ export default function IdCardPage() {
               <div className="mb-3 flex w-full items-center justify-between">
                 <h2 className="text-[15px] font-semibold text-ink">A4 page preview</h2>
                 <span className="chip bg-primary-50 text-primary-700">
-                  <ShieldCheck size={12} /> Zero watermark
+                  <ShieldCheck size={12} /> Ready to export
                 </span>
               </div>
               <div className="relative w-full rounded-xl bg-ink-100/70 p-4 sm:p-6">
@@ -685,7 +685,6 @@ export default function IdCardPage() {
 
               <div className="rounded-2xl bg-primary-50 p-3.5 text-[12px] leading-relaxed text-primary-800">
                 <p className="flex items-center gap-1.5 font-bold"><Sparkles size={14} /> Export details</p>
-                <p className="mt-1">Single-page A4 PDF at 300 DPI, embedded as a high-quality JPEG. No ads, no watermark, no account needed.</p>
               </div>
             </div>
           </div>

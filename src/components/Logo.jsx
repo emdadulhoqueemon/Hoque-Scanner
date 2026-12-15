@@ -25,7 +25,6 @@ export function Logo({ compact = false, className = '' }) {
         <span className={cn('block font-extrabold tracking-tight text-ink', compact ? 'text-[17px]' : 'text-[19px]')}>
           Hoque<span className="text-primary"> Scanner</span>
         </span>
-        {!compact && <span className="mt-1 block text-[11px] font-medium tracking-wide text-ink-400">Clean scans · Zero watermarks</span>}
       </span>
     </span>
   );
