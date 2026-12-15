@@ -128,7 +128,7 @@ export default function PdfStudioPage() {
     <h1 className="text-2xl font-semibold">Enhance &amp; sign PDF</h1>
     <p className="mt-1 text-sm text-ink-500">Everything stays on this device. Enhancing flattens pages into images; signing alone preserves PDF text.</p>
     <div className="my-4 rounded-2xl border-2 border-dashed border-primary-200 p-5" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); loadFile(e.dataTransfer.files[0]); }}>
-      <label className="block font-bold">Drop a PDF here or choose a file <input className="mt-2 block text-sm" type="file" accept="application/pdf,.pdf" onChange={e => { loadFile(e.target.files[0]); e.target.value = ''; }} /></label>
+      <label className="block font-bold">Drop a PDF here or choose a file <input className="mt-2 block w-full max-w-full text-sm" type="file" accept="application/pdf,.pdf" onChange={e => { loadFile(e.target.files[0]); e.target.value = ''; }} /></label>
       <label className="mt-3 block text-sm font-bold">Or open a saved scan, ID card or PDF <select className="input mt-1 block w-full" value="" onChange={e => loadRecent(e.target.value)}><option value="">Choose from recent documents…</option>{docs.map(d => <option key={d.id} value={d.id}>{d.title}</option>)}</select></label>
     </div>
     {error && <p role="alert" className="my-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
