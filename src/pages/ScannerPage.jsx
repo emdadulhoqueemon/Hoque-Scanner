@@ -1,3 +1,4 @@
+import ExportCenter from '../components/ExportCenter.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -49,7 +50,7 @@ import { renderPageRecipe, renderFilterThumbs, getSourceInfo, cornersKey, adjust
 import { detectDocumentCorners } from '../lib/engine.js';
 import { FINAL_LONG_EDGE, buildScanDocMeta, buildScanAssets, renderPage } from '../lib/docActions.js';
 import { exportDocumentPDF } from '../lib/pdf.js';
-import { PAGE_SIZES, MARGIN_OPTIONS, QUALITY_OPTIONS, DEFAULT_PDF_OPTIONS, MAX_BATCH_FILES, defaultDocTitle } from '../lib/constants.js';
+import { PAGE_SIZES, MARGIN_OPTIONS, QUALITY_OPTIONS, DEFAULT_PDF_OPTIONS, MAX_BATCH_FILES, defaultDocTitle, FILTERS } from '../lib/constants.js';
 import { cn, uid, sanitizeFilename, downloadBlob } from '../lib/utils.js';
 
 const PREVIEW_EDGE = 1200;
@@ -77,6 +78,9 @@ export default function ScannerPage() {
   const [saved, setSaved] = useState(true);
   const [dirty, setDirty] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [multiOpen, setMultiOpen] = useState(false);
+  const [shareMode, setShareMode] = useState(false);
+  const [filterScope, setFilterScope] = useState('current');
   const [pdfOpts, setPdfOpts] = useState({ ...DEFAULT_PDF_OPTIONS });
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
@@ -261,9 +265,12 @@ export default function ScannerPage() {
     (filter) => {
       const id = activeIdRef.current;
       if (!id) return;
-      patchPage(id, { filter });
+      if (filterScope === 'all') {
+        setPages(list => list.map(p => { const next = { ...p, filter }; delete next.cloudRev; delete next.cloudOutRev; delete next.cloudHydrated; return next; }));
+        setDirty(true);
+      } else patchPage(id, { filter });
     },
-    [patchPage],
+    [patchPage, filterScope],
   );
 
   const handleAdjustChange = useCallback(
@@ -646,9 +653,11 @@ export default function ScannerPage() {
           <button type="button" className="btn-white hidden px-3 py-2 text-[12.5px] sm:inline-flex" onClick={() => fileInputRef.current?.click()} disabled={!!busyMsg}>
             <Plus size={15} /> Add
           </button>
+          <button type="button" className="btn-white px-3 py-2 text-[13px]" onClick={() => { setShareMode(true); setMultiOpen(true); }} disabled={!!busyMsg || exporting}>Share</button>
+          <button type="button" className="btn-primary px-3 py-2 text-[13px]" onClick={() => { setShareMode(false); setMultiOpen(true); }} disabled={!!busyMsg || exporting}>Save to Device</button>
           <button
             type="button"
-            className="btn-primary px-3.5 py-2 text-[13px]"
+            className="btn-white px-3.5 py-2 text-[13px]"
             onClick={requestExport}
             disabled={!!busyMsg || exporting}
             data-testid="export-btn"
@@ -724,13 +733,14 @@ export default function ScannerPage() {
                 {previewFresh && <button type="button" className="absolute right-3 top-3 rounded-full bg-white/90 px-3 py-2 text-xs font-bold text-ink shadow-soft" onPointerDown={() => setComparing(true)} onPointerUp={() => setComparing(false)} onPointerCancel={() => setComparing(false)} onPointerLeave={() => setComparing(false)} onContextMenu={e => e.preventDefault()}>Hold to compare original</button>}
                 {previewFresh && (
                   <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide text-ink-500 shadow-soft">
-                    {activePage.filter === 'magic' ? 'Crystal Clear' : activePage.filter === 'bw' ? 'B&W Document' : activePage.filter === 'gray' ? 'Grayscale' : 'Original'}
+                    {FILTERS.find(f => f.id === activePage.filter)?.label || 'Original'}
                   </span>
                 )}
               </div>
 
               {/* Controls */}
               <div className="card flex flex-col gap-4 p-4">
+                <label className="flex items-center justify-between gap-3 text-sm font-semibold">Apply filter to <select className="input w-auto" value={filterScope} onChange={e => setFilterScope(e.target.value)}><option value="current">Current page</option><option value="all">All pages</option></select></label>
                 <FilterPanel
                   filter={activePage.filter}
                   onFilterChange={handleFilterChange}
@@ -826,6 +836,10 @@ export default function ScannerPage() {
         </button>
       </Modal>
 
+      <ExportCenter open={multiOpen} onClose={() => setMultiOpen(false)} initialShare={shareMode} pageCount={pageCount} currentPage={Math.max(0, pages.findIndex(p => p.id === activeId))} getDocument={async () => {
+        const finalPages = await finalizeAllPages(pagesRef.current);
+        return { doc: { kind: 'scan', title: title?.trim() || defaultDocTitle('scan'), pdfOptions: pdfOpts }, assets: buildScanAssets(finalPages) };
+      }} />
       {/* ---------- Export modal ---------- */}
       <ExportDialog
         open={exportOpen}

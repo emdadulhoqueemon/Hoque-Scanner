@@ -165,7 +165,7 @@ export async function renderPageRecipe(
  * Runs synchronously — the buffers are tiny (~48k pixels).
  * @returns {Promise<Record<string, string>>} filter id → data URL
  */
-export async function renderFilterThumbs(page, { idCard = false, filters = ['magic', 'bw', 'gray', 'original'] } = {}) {
+export async function renderFilterThumbs(page, { idCard = false, filters = ['original', 'lighten', 'enhance', 'magic', 'no-shadow', 'no-handwritten', 'bw', 'eco', 'gray'] } = {}) {
   const warped = await getWarpedPage(page, { maxEdge: 320, idCard });
   const out = {};
   for (const f of filters) {

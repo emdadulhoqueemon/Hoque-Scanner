@@ -689,3 +689,16 @@ describe('warpPerspective — WYSIWYG rotation invariant', () => {
     expect(out.data[q + 1]).toBeGreaterThan(200);
   });
 });
+
+describe('additional scanner filters', () => {
+  it.each(['lighten', 'enhance', 'no-shadow', 'no-handwritten', 'eco'])('%s processes pixels without mutating the source', (filter) => {
+    const width = 48, height = 48;
+    const data = makeDocPhoto(width, height);
+    const before = data.slice();
+    const out = enhanceImage({ data, width, height, filter });
+    expect(out).toHaveLength(data.length);
+    expect(data).toEqual(before);
+    expect(out).not.toEqual(before);
+    expect(out[3]).toBe(255);
+  });
+});
