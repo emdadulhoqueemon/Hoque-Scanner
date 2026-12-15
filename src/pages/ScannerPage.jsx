@@ -568,7 +568,7 @@ export default function ScannerPage() {
           <button type="button" className="icon-btn -ml-1" onClick={() => navigate('/')} aria-label="Back to Home">
             <ArrowLeft size={21} />
           </button>
-          <h1 className="text-[20px] font-extrabold tracking-tight text-ink">New Scan</h1>
+          <h1 className="text-[20px] font-semibold tracking-tight text-ink">New Scan</h1>
         </div>
         <div
           onDragOver={(e) => e.preventDefault()}
@@ -581,7 +581,7 @@ export default function ScannerPage() {
           <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-50 text-primary">
             <FileUp size={30} />
           </div>
-          <h2 className="text-[18px] font-extrabold text-ink">Add pages to scan</h2>
+          <h2 className="text-[18px] font-semibold text-ink">Add pages to scan</h2>
           <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-ink-500">
             Drop photos here or choose files. We’ll auto-detect the page edges, straighten the perspective and clean up shadows — all on this device.
           </p>
@@ -625,7 +625,7 @@ export default function ScannerPage() {
               />
             ) : (
               <button type="button" onClick={() => setEditingTitle(true)} className="flex max-w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-left hover:bg-ink-50" title="Tap to rename">
-                <span className="truncate text-[15px] font-extrabold tracking-tight text-ink" data-testid="doc-title">{title || defaultDocTitle('scan')}</span>
+                <span className="truncate text-[15px] font-semibold tracking-tight text-ink" data-testid="doc-title">{title || defaultDocTitle('scan')}</span>
                 <span className="shrink-0 rounded-md bg-ink-100 px-1.5 py-0.5 text-[10px] font-bold text-ink-500">
                   {pageCount} page{pageCount > 1 ? 's' : ''}
                 </span>
@@ -664,7 +664,7 @@ export default function ScannerPage() {
       </header>
 
       {/* ---------- Body ---------- */}
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-3 pb-44 pt-3 sm:px-4 md:flex-row md:items-start md:gap-6 md:pb-28 md:pt-5 lg:px-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 pb-[calc(11rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-4 md:flex-row md:items-start md:gap-6 md:pb-[calc(9rem+env(safe-area-inset-bottom,0px))] md:pt-5 lg:px-6">
         {/* Pages rail (desktop) */}
         <aside className="hidden w-[172px] shrink-0 flex-col gap-2 md:flex">
           <div className="flex items-center justify-between px-1">
@@ -786,7 +786,7 @@ export default function ScannerPage() {
       </div>
 
       {/* ---------- Bottom action bar ---------- */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-3 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] backdrop-blur md:px-6">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-4 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] backdrop-blur md:px-6">
         <div className="mx-auto flex w-full max-w-6xl items-center gap-2">
           <span className="mr-auto hidden items-center gap-1.5 text-[12px] font-medium text-ink-400 md:flex">
             <Sparkles size={14} className="text-primary" /> Enhanced with {activePage?.filter === 'magic' ? 'Crystal Clear' : activePage?.filter === 'bw' ? 'B&W Document' : activePage?.filter === 'gray' ? 'Grayscale' : 'Original'} · rendered at 200 DPI for PDF
@@ -802,7 +802,7 @@ export default function ScannerPage() {
         </div>
       </div>
 
-      {docId && <div className="fixed bottom-20 right-3 z-20"><button className="btn-white shadow-card" disabled={dirty} title={dirty ? 'Save changes first' : 'Sign saved scan'} onClick={() => navigate(`/pdf/studio?doc=${encodeURIComponent(docId)}`)}>Sign saved scan</button></div>}
+      {docId && <div className="fixed bottom-[calc(100px+env(safe-area-inset-bottom,0px))] right-4 z-20"><button className="btn-white shadow-card" disabled={dirty} title={dirty ? 'Save changes first' : 'Sign saved scan'} onClick={() => navigate(`/pdf/studio?doc=${encodeURIComponent(docId)}`)}>Sign saved scan</button></div>}
       {/* Hidden file inputs */}
       <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} data-testid="scan-file-input" />
       <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />

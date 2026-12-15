@@ -81,8 +81,8 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', she
             )}
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="border-t border-ink-100 bg-white px-5 pb-[max(1rem,var(--safe-bottom))] pt-3 sm:pb-4">{footer}</div>}
+        <div className={cn("min-h-0 flex-1 overflow-y-auto px-5 py-4", !footer && "pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]")}>{children}</div>
+        {footer && <div className="border-t border-ink-100 bg-white px-5 pb-[calc(1.5rem+var(--safe-bottom))] pt-3">{footer}</div>}
       </div>
     </div>
   );

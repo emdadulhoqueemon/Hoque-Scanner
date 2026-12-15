@@ -27,7 +27,7 @@ function SidebarAccount() {
         type="button"
         onClick={() => window.dispatchEvent(new Event('open-account'))}
         disabled={busyAuth}
-        className="mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-ink-100 bg-white px-3 py-2.5 text-left shadow-soft transition-colors hover:border-primary-200 hover:bg-primary-50/60 disabled:opacity-70"
+        className="mb-3 flex w-full items-center gap-3 rounded-2xl border border-ink-100 bg-white px-3 py-3 text-left shadow-soft transition-colors hover:border-primary-200 hover:bg-primary-50/60 disabled:opacity-70"
         data-testid="sidebar-signin"
         title="Sign in with Google to sync across devices"
       >
@@ -45,7 +45,7 @@ function SidebarAccount() {
     <button
       type="button"
       onClick={() => window.dispatchEvent(new Event('open-account'))}
-      className="mb-3 flex w-full items-center gap-2.5 rounded-2xl border border-ink-100 bg-white px-3 py-2.5 text-left shadow-soft transition-colors hover:border-primary-200 hover:bg-primary-50/60"
+      className="mb-3 flex w-full items-center gap-3 rounded-2xl border border-ink-100 bg-white px-3 py-3 text-left shadow-soft transition-colors hover:border-primary-200 hover:bg-primary-50/60"
       data-testid="sidebar-account"
       title="Cloud sync — open Profile"
     >
@@ -79,7 +79,7 @@ export function Sidebar() {
             end={end}
             className={({ isActive }) =>
               cn(
-                'group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[14px] font-semibold transition-colors',
+                'group flex items-center gap-3 rounded-xl px-4 py-3 text-[14px] font-semibold transition-colors',
                 isActive ? 'bg-primary-50 text-primary-700' : 'text-ink-500 hover:bg-ink-50 hover:text-ink',
               )
             }
@@ -92,7 +92,7 @@ export function Sidebar() {
                     isActive ? 'bg-primary text-white shadow-[0_5px_12px_-6px_rgba(25,181,150,0.9)]' : 'bg-ink-100/70 text-ink-500 group-hover:text-ink',
                   )}
                 >
-                  <Icon size={17} strokeWidth={2.2} />
+                  <Icon size={20} strokeWidth={2} />
                 </span>
                 {label}
               </>
@@ -107,8 +107,8 @@ export function Sidebar() {
           <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-white text-primary shadow-soft">
             <ScanLine size={18} />
           </div>
-          <p className="text-[13px] font-bold text-ink-800">100% private & local</p>
-          <p className="mt-0.5 text-xs leading-relaxed text-ink-500">Documents stay in this browser. Sign in only if you want them synced to your other devices.</p>
+          <p className="text-[13px] font-bold text-ink-800">On-device by default</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-ink-500">Your files stay here unless you choose to sync them.</p>
           <button type="button" className="btn-primary mt-3 w-full py-2 text-[13px]" onClick={() => navigate('/scan')}>
             <Plus size={16} /> New Scan
           </button>
@@ -129,10 +129,10 @@ export function BottomNav() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[calc(0.65rem+env(safe-area-inset-bottom,0px))] pt-2 md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-2 md:hidden"
       aria-label="Main"
     >
-      <div className="relative flex w-full max-w-md items-center justify-between rounded-[26px] border border-ink-100/80 bg-white/95 px-2 py-2 shadow-dock backdrop-blur-lg">
+      <div className="relative flex w-full max-w-md items-center justify-between rounded-3xl border border-ink-100/80 bg-white/95 px-2 py-2 shadow-dock backdrop-blur-lg">
         {NAV_ITEMS.slice(0, 2).map((item) => (
           <BottomNavItem key={item.to} item={item} />
         ))}
@@ -143,7 +143,7 @@ export function BottomNav() {
             window.dispatchEvent(new CustomEvent('open-live-camera'));
           }}
           aria-label="Open live camera"
-          className="relative -mt-7 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-primary-600 text-white shadow-[0_10px_22px_-8px_rgba(25,181,150,0.95)] ring-4 ring-white transition-transform active:scale-95"
+          className="relative -mt-7 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary-400 to-primary-600 text-white shadow-[0_5px_16px_-6px_rgba(14,149,125,0.55)] ring-4 ring-white transition-transform active:scale-95"
         >
           <Camera size={25} strokeWidth={2.2} />
         </button>
@@ -221,7 +221,7 @@ export function MobileTopBar() {
       <div className="flex items-center justify-between px-4 pb-1 pt-3">
         <div className="flex items-center gap-2">
           <LogoMark size={30} />
-          <span className="text-[16px] font-extrabold tracking-tight text-ink">
+          <span className="text-[16px] font-semibold tracking-tight text-ink">
             Hoque<span className="text-primary"> Scanner</span>
           </span>
         </div>
@@ -243,7 +243,7 @@ export default function AppShell({ children, wide = false, bare = false }) {
         <main
           className={cn(
             'mx-auto w-full flex-1',
-            bare ? '' : 'max-w-6xl px-4 pb-28 pt-2 sm:px-6 md:pb-10 md:pt-6 lg:px-8',
+            bare ? '' : 'max-w-6xl px-4 pb-[calc(9rem+env(safe-area-inset-bottom,0px))] pt-2 sm:px-6 md:pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] md:pt-6 lg:px-8',
             wide && 'max-w-none',
           )}
         >

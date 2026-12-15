@@ -56,7 +56,7 @@ export function UserAvatar({ user, size = 36, className = '' }) {
     .toUpperCase();
   return (
     <span
-      className={cn('relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary-100 text-[13px] font-extrabold text-primary-800 ring-2 ring-white', className)}
+      className={cn('relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary-100 text-[13px] font-semibold text-primary-800 ring-2 ring-white', className)}
       style={{ width: size, height: size }}
     >
       {user?.photoURL ? (
@@ -180,7 +180,7 @@ export function AccountCard() {
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[16px] font-extrabold text-ink">Cloud sync</h2>
+              <h2 className="text-[16px] font-semibold text-ink">Cloud sync</h2>
               <span className="chip bg-amber-50 text-amber-700">Setup needed</span>
             </div>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-500">
@@ -215,7 +215,7 @@ export function AccountCard() {
             <GoogleMark size={24} />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[16px] font-extrabold text-ink">Sync across your devices</h2>
+            <h2 className="text-[16px] font-semibold text-ink">Sync across your devices</h2>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-500">
               Sign in to sync document pages, PDFs, metadata, preferences and saved signatures across devices. Original high-resolution photos remain on this device.
             </p>
@@ -241,7 +241,7 @@ export function AccountCard() {
         <UserAvatar user={user} size={52} className="ring-4 ring-primary-50" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="max-w-full truncate text-[16px] font-extrabold text-ink" data-testid="account-name">{user.displayName || user.email || 'Account'}</h2>
+            <h2 className="max-w-full truncate text-[16px] font-semibold text-ink" data-testid="account-name">{user.displayName || user.email || 'Account'}</h2>
             <span
               data-testid="sync-status"
               className={cn(
@@ -282,7 +282,7 @@ export function AccountCard() {
           { label: 'Cloud data', value: stats?.bytes ? `${Math.max(1, Math.round(stats.bytes / 1024))} KB` : '—' },
         ].map((s) => (
           <div key={s.label} className="rounded-xl border border-ink-100 px-3 py-2 text-center">
-            <p className="text-[15px] font-extrabold leading-none text-ink">{s.value}</p>
+            <p className="text-[15px] font-semibold leading-none text-ink">{s.value}</p>
             <p className="mt-1 text-[10.5px] font-semibold text-ink-400">{s.label}</p>
           </div>
         ))}

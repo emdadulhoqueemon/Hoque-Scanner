@@ -395,7 +395,7 @@ export default function IdCardPage() {
             <ArrowLeft size={21} />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="flex items-center gap-1.5 text-[15.5px] font-extrabold tracking-tight text-ink">
+            <h1 className="flex items-center gap-1.5 text-[15.5px] font-semibold tracking-tight text-ink">
               <IdCard size={18} className="text-sky-500" /> ID Card Maker
             </h1>
             <p className="hidden text-[11px] font-medium text-ink-400 sm:block">NID · Student ID · Driving licence — front &amp; back on one clean A4 page</p>
@@ -443,7 +443,7 @@ export default function IdCardPage() {
       {docId && <div className="mx-auto w-full max-w-5xl px-4 pt-3"><button className="btn-white" disabled={dirty} title={dirty ? 'Save changes first' : 'Sign saved ID card'} onClick={() => navigate(`/pdf/studio?doc=${encodeURIComponent(docId)}`)}>Sign saved ID card PDF</button>{dirty && <span className="ml-2 text-xs">Save changes first</span>}</div>}
       {!docId && step < 2 && <div className="mx-auto w-full max-w-5xl px-4 pt-3"><button type="button" className="btn-white" onClick={() => window.dispatchEvent(new CustomEvent('open-live-camera', { detail: { mode: 'id' } }))}>Open live ID camera</button></div>}
       {/* Body */}
-      <div className="mx-auto w-full max-w-5xl flex-1 px-3 pb-36 pt-4 sm:px-4 md:pb-10">
+      <div className="mx-auto w-full max-w-5xl flex-1 px-4 pb-[calc(9rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-4 md:pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
         {/* ---------- Step 0/1: upload + crop ---------- */}
         {step < 2 && (
           <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
@@ -491,7 +491,7 @@ export default function IdCardPage() {
                   <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-sky-50 text-sky-500">
                     <CreditCard size={30} />
                   </div>
-                  <h2 className="text-[18px] font-extrabold text-ink">{step === 0 ? 'Capture the front side' : 'Capture the back side'}</h2>
+                  <h2 className="text-[18px] font-semibold text-ink">{step === 0 ? 'Capture the front side' : 'Capture the back side'}</h2>
                   <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-ink-500">
                     {step === 0
                       ? 'Place the ID card on a plain surface with good light. We’ll straighten it, lock it to real ID-card proportions (85.6 × 54 mm) and clean up the colours.'
@@ -579,7 +579,7 @@ export default function IdCardPage() {
             {/* A4 sheet preview */}
             <div className="card flex flex-col items-center p-4 sm:p-6">
               <div className="mb-3 flex w-full items-center justify-between">
-                <h2 className="text-[15px] font-extrabold text-ink">A4 page preview</h2>
+                <h2 className="text-[15px] font-semibold text-ink">A4 page preview</h2>
                 <span className="chip bg-primary-50 text-primary-700">
                   <ShieldCheck size={12} /> Zero watermark
                 </span>
@@ -694,7 +694,7 @@ export default function IdCardPage() {
 
       {/* Bottom action bar */}
       {step < 2 ? (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-3 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-4 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] backdrop-blur">
           <div className="mx-auto flex w-full max-w-5xl items-center gap-2">
             <button type="button" className="btn-white px-4" onClick={goBack}>
               <ArrowLeft size={16} /> <span className="hidden sm:inline">Back</span>
@@ -712,7 +712,7 @@ export default function IdCardPage() {
           </div>
         </div>
       ) : (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-3 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] backdrop-blur md:static md:border-0 md:bg-transparent md:px-0 md:py-4">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-100 bg-white/95 px-4 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] backdrop-blur md:static md:border-0 md:bg-transparent md:px-0 md:pt-4 md:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
           <div className="mx-auto flex w-full max-w-5xl items-center gap-2 md:justify-end md:px-4">
             <button type="button" className="btn-white min-h-[52px] flex-1 sm:flex-none sm:px-5" onClick={saveCard} disabled={saving || saved || exporting} data-testid="id-save-btn">
               {saving ? <Spinner size={16} /> : saved ? <Check size={17} className="text-primary" /> : <Save size={17} />}

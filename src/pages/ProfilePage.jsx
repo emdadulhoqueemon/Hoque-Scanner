@@ -145,8 +145,8 @@ export default function ProfilePage() {
   return (
     <div className="animate-fade-up">
       <div className="mb-5">
-        <h1 className="text-[22px] font-extrabold tracking-tight text-ink md:text-[26px]">Profile &amp; Cloud Sync</h1>
-        <p className="mt-0.5 text-sm text-ink-500">Your scanner, your data — private by design, synced when you want it.</p>
+        <h1 className="text-[22px] font-semibold tracking-tight text-ink md:text-[26px]">Profile &amp; Cloud Sync</h1>
+        <p className="mt-0.5 text-sm text-ink-500">Manage your account, storage and backup.</p>
       </div>
 
       <div className="mb-4" data-testid="account-section">
@@ -163,11 +163,10 @@ export default function ProfilePage() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-[16px] font-extrabold text-ink">Backup options</h2>
-                <span className="chip bg-primary-50 text-primary-700"><Check size={12} /> Saved on this device</span>
+                <h2 className="text-[16px] font-semibold text-ink">Backup options</h2>
               </div>
               <p className="mt-1 text-[13px] leading-relaxed text-ink-500">
-                Every document is saved instantly in this browser (IndexedDB) — works offline, no ads, no watermarks. Sign in above to mirror your library to your other devices, or download a single PDF archive below.
+                Documents are saved in this browser. Sign in to sync them across devices, or download a PDF backup.
               </p>
             </div>
           </div>
@@ -181,7 +180,7 @@ export default function ProfilePage() {
               </span>
             </button>
             <button type="button" className="btn-white justify-start px-4 py-3 text-left" onClick={goCloud} data-testid="gmail-backup-btn">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600"><CloudCheck size={17} /></span>
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-50 text-primary-700"><CloudCheck size={17} /></span>
               <span className="min-w-0">
                 <span className="block text-[13px] font-bold text-ink">Cloud document sync</span>
                 <span className="block text-[11px] font-medium text-ink-400">{cloud.user ? `${cloud.sync.state === 'synced' ? 'Synced' : cloud.sync.state === 'error' ? 'Paused' : 'Syncing…'} · PC ↔ phone` : 'Optional document sync'}</span>
@@ -194,12 +193,12 @@ export default function ProfilePage() {
         {/* Storage */}
         <section className="card p-5">
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-[16px] font-extrabold text-ink"><HardDrive size={19} className="text-primary" /> Device storage</h2>
+            <h2 className="flex items-center gap-2 text-[16px] font-semibold text-ink"><HardDrive size={19} className="text-primary" /> Device storage</h2>
             {loadingUsage && <Spinner size={16} className="text-primary" />}
           </div>
           <div className="mt-3 rounded-2xl bg-ink-50/80 p-4">
             <div className="flex items-baseline justify-between">
-              <span className="text-[22px] font-extrabold tracking-tight text-ink">{formatBytes(usage.bytes)}</span>
+              <span className="text-[22px] font-semibold tracking-tight text-ink">{formatBytes(usage.bytes)}</span>
               <span className="text-[12px] font-semibold text-ink-400">{usage.quota ? `of ~${formatBytes(usage.quota)} available` : 'used by scans'}</span>
             </div>
             <ProgressBar value={usage.quota ? Math.max(1.5, pct) : 0} className="mt-2.5" />
@@ -217,7 +216,7 @@ export default function ProfilePage() {
             ].map((s) => (
               <div key={s.label} className="rounded-xl border border-ink-100 px-3 py-2.5 text-center">
                 <s.icon size={16} className="mx-auto text-primary" />
-                <p className="mt-1 text-[17px] font-extrabold leading-none text-ink">{s.value}</p>
+                <p className="mt-1 text-[17px] font-semibold leading-none text-ink">{s.value}</p>
                 <p className="mt-0.5 text-[10.5px] font-semibold text-ink-400">{s.label}</p>
               </div>
             ))}
@@ -226,7 +225,7 @@ export default function ProfilePage() {
 
         {/* Privacy */}
         <section className="card p-5">
-          <h2 className="flex items-center gap-2 text-[16px] font-extrabold text-ink"><ShieldCheck size={19} className="text-primary" /> Privacy promise</h2>
+          <h2 className="flex items-center gap-2 text-[16px] font-semibold text-ink"><ShieldCheck size={19} className="text-primary" /> Privacy</h2>
           <ul className="mt-3 flex flex-col gap-2.5">
             {[
               { icon: Lock, title: 'Processing stays on-device', desc: 'Crop, filters and PDF export run in your browser with a custom canvas engine + Web Worker.' },
@@ -246,7 +245,7 @@ export default function ProfilePage() {
 
         {/* Danger zone + about */}
         <section className="card flex flex-col p-5">
-          <h2 className="flex items-center gap-2 text-[16px] font-extrabold text-ink"><DatabaseBackup size={19} className="text-rose-500" /> Data controls</h2>
+          <h2 className="flex items-center gap-2 text-[16px] font-semibold text-ink"><DatabaseBackup size={19} className="text-rose-500" /> Data controls</h2>
           <p className="mt-1.5 text-[13px] leading-relaxed text-ink-500">
             Clearing data removes all documents, ID cards and settings from this browser. It cannot be undone.
           </p>
@@ -294,7 +293,7 @@ export default function ProfilePage() {
 function PreferencesCard() {
   const { settings, updateSettings } = useCloud();
   return <section className="card mt-4 p-5">
-    <h2 className="font-extrabold">Preferences &amp; organization</h2>
+    <h2 className="font-semibold">Preferences &amp; organization</h2>
     <p className="mt-1 text-xs text-ink-500">Saved locally and synced to your account when signed in.</p>
     <label className="mt-3 block text-sm font-bold">Default scan filter<select className="input mt-1 w-full" value={settings.defaultFilter || 'magic'} onChange={e => updateSettings({ defaultFilter: e.target.value })}><option value="magic">Crystal Clear</option><option value="bw">B&amp;W Document</option><option value="gray">Grayscale</option><option value="original">Original</option></select></label>
     <label className="mt-3 block text-sm font-bold">Custom folders (comma separated)<input className="input mt-1 w-full" maxLength={1000} value={settings.folders || ''} onChange={e => updateSettings({ folders: e.target.value })} /></label>

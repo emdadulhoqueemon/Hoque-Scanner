@@ -22,8 +22,8 @@ export default {
           100: '#EBF0EF',
           200: '#D6E0DE',
           300: '#B3C4C0',
-          400: '#8AA19C',
-          500: '#68817C',
+          400: '#718681',
+          500: '#596F6B',
           600: '#516763',
           700: '#415351',
           800: '#30403E',
@@ -47,7 +47,7 @@ export default {
       boxShadow: {
         card: '0 1px 2px rgba(15, 31, 28, 0.04), 0 10px 30px -18px rgba(15, 31, 28, 0.22)',
         lift: '0 2px 6px rgba(15, 31, 28, 0.06), 0 18px 44px -20px rgba(15, 31, 28, 0.28)',
-        dock: '0 10px 40px -12px rgba(15, 31, 28, 0.30), 0 2px 8px rgba(15, 31, 28, 0.06)',
+        dock: '0 8px 28px -12px rgba(15, 31, 28, 0.20), 0 2px 6px rgba(15, 31, 28, 0.05)',
         soft: '0 1px 3px rgba(15, 31, 28, 0.06)',
       },
       keyframes: {
