@@ -30,3 +30,6 @@ pnpm-debug.log*
 
 # Generated OCR runtime assets
 public/ocr
+
+# Generated OpenCV runtime
+public/opencv

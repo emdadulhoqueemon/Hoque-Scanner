@@ -6,7 +6,52 @@
 // workers are unavailable (very old browsers, unit tests).
 // ============================================================================
 
-import { enhanceImage, warpPerspective, detectDocumentCorners } from './engine.js';
+import { enhanceImage, warpPerspective, detectDocumentCorners, applyAdjustments, computeWarpSize, rotateBuffer, trimQuad } from './engine.js';
+
+let cvWorker = null, cvReady = false, cvPromise = null, cvSequence = 0;
+const cvPending = new Map();
+// Retry on reconnection after an offline first load, without retrying every frame.
+if (typeof window !== 'undefined') window.addEventListener('online', () => {
+  if (!cvReady && cvPromise) { cvWorker?.terminate(); cvWorker = null; cvPromise = null; }
+});
+/** Start OpenCV in a separate classic worker. Callers never need to await it. */
+export function ensureOpenCvReady() {
+  if (cvPromise) return cvPromise;
+  if (typeof Worker === 'undefined') return Promise.resolve(false);
+  cvPromise = new Promise(resolve => {
+    let settled = false;
+    const finish = value => { if (settled) return; settled = true; clearTimeout(timeout); cvReady = value; resolve(value); };
+    const timeout = setTimeout(() => { cvWorker?.terminate(); cvWorker = null; finish(false); }, 30000);
+    try {
+      cvWorker = new Worker(`${import.meta.env.BASE_URL}cv/worker.js`);
+      cvWorker.onmessage = e => {
+        const msg = e.data || {};
+        if (msg.type === 'ready') { finish(true); return; }
+        if (msg.type === 'unavailable') { finish(false); return; }
+        const job = cvPending.get(msg.id); if (!job) return;
+        cvPending.delete(msg.id); clearTimeout(job.timeout);
+        if (msg.ok) job.resolve(msg.result); else job.reject(new Error(msg.error || 'OpenCV operation failed'));
+      };
+      cvWorker.onerror = () => {
+        finish(false); cvReady = false; cvWorker?.terminate(); cvWorker = null;
+        for (const job of cvPending.values()) { clearTimeout(job.timeout); job.reject(new Error('OpenCV worker unavailable')); }
+        cvPending.clear();
+      };
+    } catch { finish(false); }
+  });
+  return cvPromise;
+}
+function cvJob(op, payload) {
+  ensureOpenCvReady();
+  if (!cvReady || !cvWorker) return null;
+  const id = ++cvSequence, data = new Uint8ClampedArray(payload.data);
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => { cvPending.delete(id); reject(new Error('OpenCV operation timed out')); }, 30000);
+    cvPending.set(id, {resolve, reject, timeout});
+    try { cvWorker.postMessage({id, op, payload: {...payload, data}}, [data.buffer]); }
+    catch (err) {clearTimeout(timeout); cvPending.delete(id); reject(err);}
+  });
+}
 
 let workers = [];
 let rr = 0;
@@ -84,6 +129,16 @@ function runInWorker(op, payload, transfer) {
 
 /** Enhance an RGBA buffer off the main thread. Returns Promise<Uint8ClampedArray>. */
 export async function enhanceBufferAsync({ data, width, height, filter, adjust }) {
+  if (filter === 'magic' || filter === 'bw') {
+    try {
+      const job = cvJob('enhance', {data, width, height, filter, upscale:false});
+      if (job) {
+        const result = await job;
+        if (adjust) applyAdjustments(result.data, width, height, adjust);
+        return result.data;
+      }
+    } catch { /* Fall back to the original filter. */ }
+  }
   // Copy so the caller's buffer stays reusable (re-filtering, loupe, etc.)
   // and can be transferred to the worker without detaching the original.
   const copy = new Uint8ClampedArray(data);
@@ -99,8 +154,30 @@ export async function enhanceBufferAsync({ data, width, height, filter, adjust }
   return enhanceImage({ data, width, height, filter, adjust });
 }
 
+/** Full-resolution rendering may retain OpenCV's upscaled dimensions. */
+export async function enhanceBufferDetailedAsync({ data, width, height, filter, adjust }) {
+  if (filter === 'magic' || filter === 'bw') {
+    try {
+      const job = cvJob('enhance', {data, width, height, filter, upscale:true});
+      if (job) {
+        const result = await job;
+        if (adjust) applyAdjustments(result.data, result.width, result.height, adjust);
+        return result;
+      }
+    } catch { /* Keep rendering available offline or after CV errors. */ }
+  }
+  return {data: await enhanceBufferAsync({data,width,height,filter,adjust}), width, height};
+}
+
 /** Perspective-warp an RGBA buffer off the main thread. Returns Promise<{data,width,height}>. */
 export async function warpBufferAsync(payload) {
+  try {
+    const quad = payload.trim ? trimQuad(payload.corners) : payload.corners;
+    const info = computeWarpSize(payload.width, payload.height, quad, payload);
+    const swap = info.rotation === 90 || info.rotation === 270;
+    const job = cvJob('warp', {...payload, corners:quad, outWidth:swap ? info.height : info.width, outHeight:swap ? info.width : info.height});
+    if (job) return rotateBuffer(await job, info.rotation);
+  } catch { /* Preserve the JS warp if OpenCV is unavailable. */ }
   const copy = new Uint8ClampedArray(payload.data);
   const job = runInWorker('warp', { ...payload, data: copy }, [copy.buffer]);
   if (job) {
@@ -116,6 +193,13 @@ export async function warpBufferAsync(payload) {
 
 /** Detect a page without blocking camera controls. */
 export async function detectCornersAsync({ data, width, height, options }) {
+  try {
+    const job = cvJob('detect', {data, width, height});
+    if (job) {
+      const result = await job;
+      if (result.corners) return options?.detailed ? {kind:'page', corners:result.corners} : result.corners;
+    }
+  } catch { /* Use the JS detector if OpenCV is unavailable. */ }
   const copy = new Uint8ClampedArray(data);
   const job = runInWorker('detect', { data: copy, width, height, options }, [copy.buffer]);
   if (job) {

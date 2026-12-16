@@ -8,7 +8,7 @@
 // ============================================================================
 
 import { makeCanvas, ctx2d, canvasToDataURL, dataURLToCanvas } from './image.js';
-import { enhanceBufferAsync, warpBufferAsync } from './workerPool.js';
+import { enhanceBufferDetailedAsync, warpBufferAsync } from './workerPool.js';
 import { computeWarpSize, rotateBuffer } from './engine.js';
 import { JPEG_QUALITY } from './constants.js';
 
@@ -55,7 +55,7 @@ export async function processPage({
   });
 
   // 2) Scanner filter + manual adjustments
-  const enhanced = await enhanceBufferAsync({
+  const enhanced = await enhanceBufferDetailedAsync({
     data: warped.data,
     width: warped.width,
     height: warped.height,
@@ -64,13 +64,13 @@ export async function processPage({
   });
 
   // 3) Back to a canvas → data URL
-  const out = makeCanvas(warped.width, warped.height);
+  const out = makeCanvas(enhanced.width, enhanced.height);
   const octx = ctx2d(out);
-  const outImg = octx.createImageData(warped.width, warped.height);
-  outImg.data.set(enhanced);
+  const outImg = octx.createImageData(enhanced.width, enhanced.height);
+  outImg.data.set(enhanced.data);
   octx.putImageData(outImg, 0, 0);
   const dataUrl = canvasToDataURL(out, 'image/jpeg', quality);
-  return { dataUrl, canvas: out, width: warped.width, height: warped.height };
+  return { dataUrl, canvas: out, width: enhanced.width, height: enhanced.height };
 }
 
 /**
