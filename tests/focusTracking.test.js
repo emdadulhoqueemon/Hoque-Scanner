@@ -81,3 +81,25 @@ describe('SmartScan auto-crop dimensions', () => {
     expect(manual.width).toBeLessThan(auto.width);
   });
 });
+
+describe('camera object-cover mapping', () => {
+  it('maps a wide camera into portrait and reverses visible tap coordinates', async () => {
+    const { coverGeometry } = await import('../src/lib/focusTracking.js');
+    const width=375,height=812,vw=1920,vh=1080;
+    const {scale,offsetX,offsetY}=coverGeometry(width,height,vw,vh);
+    expect(scale).toBeCloseTo(height/vh);
+    expect(offsetX).toBeLessThan(0);
+    expect(offsetY).toBeCloseTo(0);
+    const point={x:.55,y:.6};
+    const x=point.x*vw*scale+offsetX, y=point.y*vh*scale+offsetY;
+    const mapped=videoPoint(x,y,{left:0,top:0,width,height},vw,vh,'cover');
+    expect(mapped.x).toBeCloseTo(point.x); expect(mapped.y).toBeCloseTo(point.y);
+  });
+  it('maps a portrait video into a wide viewport with vertical crop', async () => {
+    const { coverGeometry } = await import('../src/lib/focusTracking.js');
+    const g=coverGeometry(812,375,1080,1920);
+    expect(g.scale).toBeCloseTo(812/1080);expect(g.offsetY).toBeLessThan(0);expect(g.offsetX).toBeCloseTo(0);
+    expect(videoPoint(406,187.5,{left:0,top:0,width:812,height:375},1080,1920,'cover')).toEqual({x:.5,y:.5});
+    expect(coverGeometry(0,375,1080,1920)).toBeNull();
+  });
+});
