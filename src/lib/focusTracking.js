@@ -6,10 +6,17 @@ export function trackQuad(previous, next, now, { alpha = .35, tolerance = .025, 
   const stableSince = distance <= tolerance ? (previous.stableSince ?? now) : now;
   return { corners: next.map((p, i) => ({ x: previous.corners[i].x * (1-alpha) + p.x * alpha, y: previous.corners[i].y * (1-alpha) + p.y * alpha })), stableSince, ready: now - stableSince >= stableMs };
 }
-/** Map a point in an object-fit: contain viewport to normalized video coordinates. */
-export function videoPoint(x, y, rect, width, height) {
+/** Object-fit cover transform from intrinsic video pixels to viewport pixels. */
+export function coverGeometry(containerWidth, containerHeight, videoWidth, videoHeight) {
+  if (!containerWidth || !containerHeight || !videoWidth || !videoHeight) return null;
+  const scale = Math.max(containerWidth / videoWidth, containerHeight / videoHeight);
+  return { scale, offsetX: (containerWidth - videoWidth * scale) / 2, offsetY: (containerHeight - videoHeight * scale) / 2 };
+}
+
+/** Map a viewport tap to normalized video coordinates, accounting for object-fit. */
+export function videoPoint(x, y, rect, width, height, fit = 'contain') {
   if (!width || !height || !rect.width || !rect.height) return null;
-  const scale = Math.min(rect.width / width, rect.height / height);
+  const scale = (fit === 'cover' ? Math.max : Math.min)(rect.width / width, rect.height / height);
   const left = rect.left + (rect.width - width * scale) / 2;
   const top = rect.top + (rect.height - height * scale) / 2;
   const px = (x-left)/(width*scale), py = (y-top)/(height*scale);
