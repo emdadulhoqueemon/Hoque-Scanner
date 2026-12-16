@@ -23,17 +23,17 @@ function order(points) {
 }
 function findQuad(mask, width, height) {
   const contours = new cv.MatVector(), hierarchy = new cv.Mat();
-  let best=null, maxArea=0;
+  let best=null, maxArea=width*height*.15;
   try {
     cv.findContours(mask, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
     for(let i=0;i<contours.size();i++) {
       const contour=contours.get(i), hull=new cv.Mat(), poly=new cv.Mat();
       try {
         cv.convexHull(contour,hull,false,true);
+        const area=cv.contourArea(hull);
+        if(area<=maxArea || area>=width*height*.98) continue;
         cv.approxPolyDP(hull,poly,.02*cv.arcLength(hull,true),true);
-        if(poly.rows!==4 || !cv.isContourConvex(poly)) continue;
-        const area=Math.abs(cv.contourArea(poly));
-        if(area<width*height*.15 || area>width*height*.98 || area<=maxArea) continue;
+        if(poly.rows!==4) continue;
         const raw=poly.data32S, points=order(Array.from({length:4},(_,j)=>({x:raw[j*2],y:raw[j*2+1]})));
         const valid=points.every((p,j)=>{const a=points[(j+3)%4],b=points[(j+1)%4];const ux=a.x-p.x,uy=a.y-p.y,vx=b.x-p.x,vy=b.y-p.y;const den=Math.hypot(ux,uy)*Math.hypot(vx,vy);return den>0 && Math.abs((ux*vx+uy*vy)/den)<.6;});
         if(valid){maxArea=area;best=points;}
@@ -51,7 +51,7 @@ function detect(payload) {
     cv.Canny(blur,mask,50,150);cv.dilate(mask,mask,kernel);
     let q=findQuad(mask,w,h);
     if(!q){ cv.threshold(blur,mask,0,255,cv.THRESH_BINARY+cv.THRESH_OTSU);cv.morphologyEx(mask,mask,cv.MORPH_CLOSE,kernel);q=findQuad(mask,w,h); }
-    return q?.map(p=>({x:p.x/w,y:p.y/h})) || null;
+    return q?.map(p=>({x:p.x/(scale*payload.width),y:p.y/(scale*payload.height)})) || null;
   } finally {src.delete();scaled.delete();gray.delete();blur.delete();mask.delete();kernel.delete();}
 }
 function warp(payload) {
@@ -83,15 +83,22 @@ function enhance(payload) {
   const src=inputMat(payload), up=new cv.Mat(), rgb=new cv.Mat(), channels=new cv.MatVector(), merged=new cv.Mat(), output=new cv.Mat(), blurred=new cv.Mat(), rgba=new cv.Mat();
   const flats=[];
   try {
-    const scale=payload.upscale ? Math.min(2,3000/Math.max(payload.width,payload.height)) : 1;
+    const scale=payload.upscale ? Math.min(2,Math.max(1,3000/Math.max(payload.width,payload.height))) : 1;
     const w=Math.max(1,Math.round(payload.width*scale)), h=Math.max(1,Math.round(payload.height*scale));
-    cv.resize(src,up,new cv.Size(w,h),0,0,cv.INTER_CUBIC);cv.cvtColor(up,rgb,cv.COLOR_RGBA2RGB);cv.split(rgb,channels);
-    for(let i=0;i<3;i++) { const ch=channels.get(i);try {flats.push(flatten(ch));} finally {ch.delete();} }
-    const vec=new cv.MatVector();try {flats.forEach(ch=>vec.push_back(ch));cv.merge(vec,merged);} finally {vec.delete();}
+    cv.cvtColor(src,rgb,cv.COLOR_RGBA2RGB);
+    if(scale>1) cv.resize(rgb,rgb,new cv.Size(w,h),0,0,cv.INTER_CUBIC);
     if(payload.filter==='bw') {
-      cv.cvtColor(merged,output,cv.COLOR_RGB2GRAY);cv.threshold(output,output,0,255,cv.THRESH_BINARY+cv.THRESH_OTSU);cv.cvtColor(output,rgba,cv.COLOR_GRAY2RGBA);
+      cv.cvtColor(rgb,up,cv.COLOR_RGB2GRAY);
+      const flat=flatten(up);
+      try { cv.threshold(flat,output,0,255,cv.THRESH_BINARY+cv.THRESH_OTSU); }
+      finally { flat.delete(); }
+      cv.cvtColor(output,rgba,cv.COLOR_GRAY2RGBA);
     } else {
-      const lut=new cv.Mat(1,256,cv.CV_8UC1);try {for(let i=0;i<256;i++) lut.data[i]=Math.max(0,Math.min(255,Math.round((i-60)*255/160)));cv.LUT(merged,lut,output);}finally{lut.delete();}
+      cv.split(rgb,channels);
+      for(let i=0;i<3;i++) { const ch=channels.get(i);try {flats.push(flatten(ch));} finally {ch.delete();} }
+      const vec=new cv.MatVector();try {flats.forEach(ch=>vec.push_back(ch));cv.merge(vec,merged);} finally {vec.delete();}
+      const lut=new cv.Mat(1,256,cv.CV_8UC1);
+      try {lut.data.set(Uint8ClampedArray.from({length:256},(_,v)=>(v-60)*255/160));cv.LUT(merged,lut,output);}finally{lut.delete();}
       cv.GaussianBlur(output,blurred,new cv.Size(0,0),1.5);cv.addWeighted(output,1.8,blurred,-.8,0,output);cv.cvtColor(output,rgba,cv.COLOR_RGB2RGBA);
     }
     return {data:new Uint8ClampedArray(rgba.data),width:w,height:h};

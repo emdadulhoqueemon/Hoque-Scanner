@@ -792,7 +792,7 @@ function matMul3(m1, m2) {
  * Returns { width, height, rotation, scale } in final (post-rotation) pixels.
  */
 export function computeWarpSize(width, height, corners, opts = {}) {
-  const { targetAspect = null, ensureLandscape = false, rotation = 0, maxEdge = 2600 } = opts;
+  const { targetAspect = null, ensureLandscape = false, rotation = 0, maxEdge = 2600, smartEdges = false } = opts;
   const quad = corners && corners.length === 4 ? corners : null;
   const userRot = (((Math.round(rotation / 90) * 90) % 360) + 360) % 360;
 
@@ -803,8 +803,10 @@ export function computeWarpSize(width, height, corners, opts = {}) {
       x: clamp(c.x, 0, 1) * width,
       y: clamp(c.y, 0, 1) * height,
     }));
-    avgW = (dist(tl.x, tl.y, tr.x, tr.y) + dist(bl.x, bl.y, br.x, br.y)) / 2;
-    avgH = (dist(tl.x, tl.y, bl.x, bl.y) + dist(tr.x, tr.y, br.x, br.y)) / 2;
+    const widths = [dist(tl.x, tl.y, tr.x, tr.y), dist(bl.x, bl.y, br.x, br.y)];
+    const heights = [dist(tl.x, tl.y, bl.x, bl.y), dist(tr.x, tr.y, br.x, br.y)];
+    avgW = smartEdges && !targetAspect ? Math.max(...widths) : (widths[0] + widths[1]) / 2;
+    avgH = smartEdges && !targetAspect ? Math.max(...heights) : (heights[0] + heights[1]) / 2;
   } else {
     avgW = width;
     avgH = height;
@@ -893,6 +895,7 @@ export function warpPerspective({
     ensureLandscape,
     rotation,
     maxEdge,
+    smartEdges: trim,
   });
   const outW = info.width;
   const outH = info.height;

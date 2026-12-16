@@ -52,7 +52,7 @@ export function updateCaptureGate(state, corners, width, height) {
   }
   const shifted = !gate.armed && gate.captured && distance(corners, gate.captured) > .1;
   const stable = gate.previous && distance(corners, gate.previous) < .015;
-  return { ...gate, armed: gate.armed || Boolean(shifted), captured: shifted ? null : gate.captured, missed: 0, previous: corners.map(p=>({...p})), stableFrames: stable ? gate.stableFrames + 1 : 0 };
+  return { ...gate, armed: gate.armed || Boolean(shifted), captured: shifted ? null : gate.captured, missed: 0, previous: corners.map(p=>({...p})), stableFrames: stable ? gate.stableFrames + 1 : 1 };
 }
 export function disarmCaptureGate(state, corners) {
   return { ...state, armed: false, captured: corners?.map(p=>({...p})) || null, missed: 0, stableFrames: 0 };

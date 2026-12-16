@@ -55,7 +55,7 @@ describe('automatic capture re-arming', () => {
   it('does not re-arm on jitter, then re-arms after page removal or a large shift', async () => {
     const { updateCaptureGate, disarmCaptureGate } = await import('../src/lib/focusTracking.js');
     let gate = updateCaptureGate(null, square(.2), 400, 300);
-    for (let i=0;i<8;i++) gate=updateCaptureGate(gate,square(.2),400,300);
+    for (let i=0;i<7;i++) gate=updateCaptureGate(gate,square(.2),400,300);
     expect(gate.stableFrames).toBe(8);
     gate=disarmCaptureGate(gate,square(.2));
     for (let i=0;i<10;i++) gate=updateCaptureGate(gate,square(.201),400,300);
@@ -65,5 +65,19 @@ describe('automatic capture re-arming', () => {
     for (let i=0;i<4;i++) gate=updateCaptureGate(gate,null,400,300);
     expect(gate.armed).toBe(false);
     gate=updateCaptureGate(gate,null,400,300); expect(gate.armed).toBe(true);
+  });
+});
+
+describe('SmartScan auto-crop dimensions', () => {
+  it('uses the longer opposite edges after trimming while leaving manual crop sizing unchanged', async () => {
+    const { computeWarpSize, trimQuad } = await import('../src/lib/engine.js');
+    const q = [{x:.1,y:.1},{x:.8,y:.2},{x:.9,y:.8},{x:.1,y:.9}];
+    const trimmed = trimQuad(q);
+    const auto = computeWarpSize(200, 100, trimmed, { smartEdges:true, maxEdge:1000 });
+    const edge = (a,b) => Math.hypot((a.x-b.x)*200,(a.y-b.y)*100);
+    expect(auto.width).toBe(Math.round(Math.max(edge(trimmed[0],trimmed[1]),edge(trimmed[3],trimmed[2]))));
+    expect(auto.height).toBe(Math.round(Math.max(edge(trimmed[0],trimmed[3]),edge(trimmed[1],trimmed[2]))));
+    const manual = computeWarpSize(200,100,q,{ maxEdge:1000 });
+    expect(manual.width).toBeLessThan(auto.width);
   });
 });

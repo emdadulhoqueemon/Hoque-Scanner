@@ -173,7 +173,7 @@ export async function enhanceBufferDetailedAsync({ data, width, height, filter, 
 export async function warpBufferAsync(payload) {
   try {
     const quad = payload.trim ? trimQuad(payload.corners) : payload.corners;
-    const info = computeWarpSize(payload.width, payload.height, quad, payload);
+    const info = computeWarpSize(payload.width, payload.height, quad, {...payload, smartEdges: payload.trim});
     const swap = info.rotation === 90 || info.rotation === 270;
     const job = cvJob('warp', {...payload, corners:quad, outWidth:swap ? info.height : info.width, outHeight:swap ? info.width : info.height});
     if (job) return rotateBuffer(await job, info.rotation);
