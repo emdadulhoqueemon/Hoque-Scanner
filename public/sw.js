@@ -2,7 +2,7 @@
  * Strategy: cache-first for same-origin static assets, network-first for the
  * HTML shell so new deployments are picked up. PDF.js runtime assets under
  * /pdfjs/ are cached on first use. Documents live in IndexedDB, not here. */
-const CACHE = 'hoque-scanner-v3';
+const CACHE = 'hoque-scanner-v4';
 const PRECACHE = ['./', './index.html', './favicon.svg', './icon-192.png', './icon-512.png', './manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
