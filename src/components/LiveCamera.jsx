@@ -5,7 +5,7 @@ import { Camera, X, Zap, ZapOff, ImagePlus, MoreHorizontal, ArrowLeft } from 'lu
 import { useImportQueue } from '../store/ImportContext.jsx';
 import { defaultCardCorners } from '../lib/engine.js';
 import { detectCornersAsync, warpBufferAsync } from '../lib/workerPool.js';
-import { trackQuad, videoPoint, springQuad, opticalMotion } from '../lib/focusTracking.js';
+import { trackQuad, videoPoint, springQuad, opticalMotion, updateCaptureGate, disarmCaptureGate } from '../lib/focusTracking.js';
 
 const MODES = ['ID Cards', 'Scan', 'To Word', 'Sign'];
 
@@ -31,6 +31,7 @@ export default function LiveCameraHost() {
   const [pulse, setPulse] = useState(0);
   const tracker = useRef(null);
   const targetRef = useRef(null), kindRef = useRef(null), motionRef = useRef({ lastMove: performance.now(), lastSensor: 0, armed: true });
+  const captureGate = useRef(null);
   const captureRef = useRef(null), carouselRef = useRef(null), carouselTimer = useRef(null), lastCaptureRef = useRef(0);
   const [dimensions, setDimensions] = useState({ width: 4, height: 3 });
   const [torchSupported, setTorchSupported] = useState(false);
@@ -64,7 +65,7 @@ export default function LiveCameraHost() {
     }).catch(() => { if (id === generation.current) setStatus('denied'); });
   }, [stop]);
   useEffect(() => {
-    const start = e => { completionRef.current = e.detail?.onComplete || null; setEditorMode(Boolean(e.detail?.onComplete)); setRetake(Boolean(e.detail?.retake)); setBatch(false); setSweeping(false); setOpen(true); setPages([]); setMode(e.detail?.mode === 'id' ? 'ID Cards' : 'Scan'); setChoosingCard(e.detail?.mode === 'id'); setCardChoice(null); setMessage(''); setFocus(null); tracker.current = null; targetRef.current = null; kindRef.current = null; motionRef.current = { lastMove: performance.now(), lastSensor: 0, armed: true }; setProgress(0); setReady(false); setPulse(n => n + 1); requestCamera(); };
+    const start = e => { completionRef.current = e.detail?.onComplete || null; setEditorMode(Boolean(e.detail?.onComplete)); setRetake(Boolean(e.detail?.retake)); setBatch(false); setSweeping(false); setOpen(true); setPages([]); setMode(e.detail?.mode === 'id' ? 'ID Cards' : 'Scan'); setChoosingCard(e.detail?.mode === 'id'); setCardChoice(null); setMessage(''); setFocus(null); tracker.current = null; targetRef.current = null; kindRef.current = null; motionRef.current = { lastMove: performance.now(), lastSensor: 0, armed: true }; captureGate.current = null; setProgress(0); setReady(false); setPulse(n => n + 1); requestCamera(); };
     window.addEventListener('open-live-camera', start);
     return () => { window.removeEventListener('open-live-camera', start); generation.current++; stop(); };
   }, [requestCamera, stop]);
@@ -94,7 +95,7 @@ export default function LiveCameraHost() {
       const rotation = Math.hypot(r?.alpha || 0, r?.beta || 0, r?.gamma || 0);
       if (accel > 0.8 || rotation > 12) {
         motionRef.current.lastMove = now;
-        motionRef.current.armed = true;
+        if (captureGate.current) captureGate.current.stableFrames = 0;
         if (tracker.current) { tracker.current.stableSince = now; tracker.current.ready = false; }
       }
     };
@@ -116,7 +117,7 @@ export default function LiveCameraHost() {
       if (processing || !video || video.readyState < 2 || !video.videoWidth) return;
       processing = true;
       try {
-        const scale = Math.min(1, 420 / Math.max(video.videoWidth, video.videoHeight));
+        const scale = Math.min(1, 500 / Math.max(video.videoWidth, video.videoHeight));
         canvas.width = Math.max(1, Math.round(video.videoWidth * scale)); canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -126,32 +127,33 @@ export default function LiveCameraHost() {
         const diff = opticalMotion(previousPixels, sample); previousPixels = sample;
         const now = performance.now();
         if (now - motionRef.current.lastSensor > 1500 && diff !== null && diff > 8) {
-          motionRef.current.lastMove = now; motionRef.current.armed = true;
+          motionRef.current.lastMove = now; if (captureGate.current) captureGate.current.stableFrames = 0;
           if (tracker.current) { tracker.current.stableSince = now; tracker.current.ready = false; }
         }
         const result = await detectCornersAsync({ data, width: canvas.width, height: canvas.height, options: { centerWeighted: true, focusPoint: focus, detailed: true } });
         if (cancelled) return;
         const detected = result?.corners || null;
+        captureGate.current = updateCaptureGate(captureGate.current, result?.kind === 'page' ? detected : null, canvas.width, canvas.height);
         if (kindRef.current !== result?.kind) tracker.current = null;
         kindRef.current = result?.kind || null; setDetectionKind(kindRef.current);
-        tracker.current = trackQuad(tracker.current, detected, performance.now(), { stableMs: 950 });
+        tracker.current = trackQuad(tracker.current, detected, performance.now(), { stableMs: 0 });
         targetRef.current = tracker.current.corners;
-        setReady(Boolean(result?.kind === 'page' && tracker.current.ready));
+        setReady(Boolean(result?.kind === 'page' && captureGate.current.stableFrames >= 8));
       } catch { if (!cancelled) { targetRef.current = null; kindRef.current = null; tracker.current = null; setReady(false); setDetectionKind(null); } }
       finally { processing = false; }
     };
     detect();
-    const timer = setInterval(detect, 90);
+    const timer = setInterval(detect, 100);
     let raf, last = performance.now(), shape = null, velocities = null;
     const animate = now => {
       const next = springQuad(shape, targetRef.current, velocities, (now-last)/1000);
       shape = next.corners; velocities = next.velocities; last = now; setCorners(shape);
-      const steady = now - Math.max(motionRef.current.lastMove, tracker.current?.stableSince ?? now);
-      const eligible = autoCapture && kindRef.current === 'page' && tracker.current?.stableSince != null && motionRef.current.armed && !captureBusy.current;
-      const value = eligible ? Math.min(1, Math.max(0, steady / 950)) : 0;
+      const eligible = autoCapture && kindRef.current === 'page' && captureGate.current?.armed && !captureBusy.current;
+      const value = eligible ? Math.min(1, (captureGate.current?.stableFrames || 0) / 8) : 0;
       setProgress(value);
-      if (eligible && tracker.current?.ready && value >= 1 && now - lastCaptureRef.current > 1800) {
-        motionRef.current.armed = false; lastCaptureRef.current = now;
+      if (eligible && value >= 1) {
+        captureGate.current = disarmCaptureGate(captureGate.current, captureGate.current.previous);
+        lastCaptureRef.current = now;
         try { navigator.vibrate?.(18); } catch { /* optional haptics */ }
         captureRef.current?.();
       }
@@ -173,7 +175,7 @@ export default function LiveCameraHost() {
     if (!video || video.readyState < 2 || !video.videoWidth) { setMessage('Camera is not ready yet.'); return; }
     if (captureBusy.current) return;
     captureBusy.current = true;
-    motionRef.current.armed = false; lastCaptureRef.current = performance.now();
+    captureGate.current = disarmCaptureGate(captureGate.current || {}, captureGate.current?.previous); lastCaptureRef.current = performance.now();
     const captureGeneration = generation.current;
     try {
       const canvas = document.createElement('canvas');
@@ -199,7 +201,7 @@ export default function LiveCameraHost() {
           const scale = Math.min(1, 420 / Math.max(canvas.width, canvas.height));
           preview.width = Math.max(1, Math.round(canvas.width * scale)); preview.height = Math.max(1, Math.round(canvas.height * scale));
           const ctx = preview.getContext('2d', { willReadFrequently: true }); ctx.drawImage(canvas, 0, 0, preview.width, preview.height);
-          const warped = await warpBufferAsync({ data: ctx.getImageData(0, 0, preview.width, preview.height).data, width: preview.width, height: preview.height, corners: points, maxEdge: 420 });
+          const warped = await warpBufferAsync({ data: ctx.getImageData(0, 0, preview.width, preview.height).data, width: preview.width, height: preview.height, corners: points, trim: true, maxEdge: 420 });
           preview.width = warped.width; preview.height = warped.height;
           preview.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(warped.data), warped.width, warped.height), 0, 0);
           thumb = preview.toDataURL('image/jpeg', .6);
@@ -208,7 +210,7 @@ export default function LiveCameraHost() {
       if (captureGeneration !== generation.current) return;
       const item = { file, corners: points, thumb };
       setPages(current => isCard ? [...current, item].slice(0, 2) : batch ? [...current, item] : [item]);
-      setMessage(isCard ? (pagesRef.current.length ? 'Both sides captured. Tap Complete.' : 'Front captured. Now scan the back.') : 'Page captured. Tap Complete to review.');
+      setMessage(isCard ? (pagesRef.current.length ? 'Both sides captured. Tap Complete.' : 'Front captured. Now scan the back.') : 'Captured · move to next page');
     } catch (error) { if (captureGeneration === generation.current) setMessage(error.message || 'Could not capture the page.'); }
     finally { captureBusy.current = false; setSweeping(false); }
   };

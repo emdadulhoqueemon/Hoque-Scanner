@@ -870,6 +870,12 @@ export function computeWarpSize(width, height, corners, opts = {}) {
  * @param {number} [opts.maxEdge]
  * @returns {{data: Uint8ClampedArray, width: number, height: number}}
  */
+export function trimQuad(corners, amount = .008) {
+  if (!corners || corners.length !== 4) return corners;
+  const center = corners.reduce((a,p) => ({x:a.x+p.x/4,y:a.y+p.y/4}), {x:0,y:0});
+  return corners.map(p => ({x:p.x+(center.x-p.x)*amount,y:p.y+(center.y-p.y)*amount}));
+}
+
 export function warpPerspective({
   data,
   width,
@@ -879,8 +885,9 @@ export function warpPerspective({
   targetAspect = null,
   ensureLandscape = false,
   maxEdge = 2600,
+  trim = false,
 }) {
-  const quad = corners && corners.length === 4 ? corners : null;
+  const quad = corners && corners.length === 4 ? (trim ? trimQuad(corners) : corners) : null;
   const info = computeWarpSize(width, height, quad, {
     targetAspect,
     ensureLandscape,

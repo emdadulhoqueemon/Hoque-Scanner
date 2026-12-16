@@ -41,3 +41,19 @@ export function opticalMotion(previous, current) {
   for (let i = 0; i < current.length; i++) sum += Math.abs(current[i] - previous[i]);
   return sum / current.length;
 }
+
+/** Auto-capture gate: re-arm only after the captured page leaves or shifts. */
+export function updateCaptureGate(state, corners, width, height) {
+  const gate = state || { armed: true, previous: null, captured: null, stableFrames: 0, missed: 0 };
+  const distance = (a, b) => Math.max(...a.map((p,i) => Math.hypot((p.x-b[i].x)*width, (p.y-b[i].y)*height))) / Math.hypot(width,height);
+  if (!corners || corners.length !== 4) {
+    const missed = gate.missed + 1;
+    return { ...gate, missed, previous: null, stableFrames: 0, armed: gate.armed || missed >= 5, captured: missed >= 5 ? null : gate.captured };
+  }
+  const shifted = !gate.armed && gate.captured && distance(corners, gate.captured) > .1;
+  const stable = gate.previous && distance(corners, gate.previous) < .015;
+  return { ...gate, armed: gate.armed || Boolean(shifted), captured: shifted ? null : gate.captured, missed: 0, previous: corners.map(p=>({...p})), stableFrames: stable ? gate.stableFrames + 1 : 0 };
+}
+export function disarmCaptureGate(state, corners) {
+  return { ...state, armed: false, captured: corners?.map(p=>({...p})) || null, missed: 0, stableFrames: 0 };
+}

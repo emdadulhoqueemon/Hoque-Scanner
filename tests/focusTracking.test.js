@@ -50,3 +50,20 @@ describe('camera interpolation and fallback motion', () => {
     expect(detectDocumentCorners(data,w,h)).toBeNull();
   });
 });
+
+describe('automatic capture re-arming', () => {
+  it('does not re-arm on jitter, then re-arms after page removal or a large shift', async () => {
+    const { updateCaptureGate, disarmCaptureGate } = await import('../src/lib/focusTracking.js');
+    let gate = updateCaptureGate(null, square(.2), 400, 300);
+    for (let i=0;i<8;i++) gate=updateCaptureGate(gate,square(.2),400,300);
+    expect(gate.stableFrames).toBe(8);
+    gate=disarmCaptureGate(gate,square(.2));
+    for (let i=0;i<10;i++) gate=updateCaptureGate(gate,square(.201),400,300);
+    expect(gate.armed).toBe(false);
+    gate=updateCaptureGate(gate,square(.4),400,300); expect(gate.armed).toBe(true);
+    gate=disarmCaptureGate(gate,square(.4));
+    for (let i=0;i<4;i++) gate=updateCaptureGate(gate,null,400,300);
+    expect(gate.armed).toBe(false);
+    gate=updateCaptureGate(gate,null,400,300); expect(gate.armed).toBe(true);
+  });
+});

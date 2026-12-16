@@ -7,7 +7,7 @@
 // filter or slider only re-runs the cheap enhance step.
 // ============================================================================
 
-import { enhanceBufferAsync, warpBufferAsync } from './workerPool.js';
+import { enhanceBufferDetailedAsync, warpBufferAsync } from './workerPool.js';
 import { enhanceImage } from './engine.js';
 import { dataURLToCanvas, makeCanvas, ctx2d, canvasToDataURL } from './image.js';
 import { ID_CARD, JPEG_QUALITY } from './constants.js';
@@ -32,6 +32,7 @@ export function recipeKey(page, { idCard = false, maxEdge = 0 } = {}) {
   return [
     page.source ? page.source.length + ':' + page.source.slice(-48) : '',
     cornersKey(page.corners),
+    page.autoDetected ? 'trim' : 'manual',
     page.rotation || 0,
     page.filter || 'magic',
     adjustKey(page.adjust),
@@ -84,6 +85,7 @@ export async function getWarpedPage(page, { maxEdge = 1100, idCard = false } = {
     page.rotation || 0,
     maxEdge,
     idCard ? 'id' : 'doc',
+    page.autoDetected ? 'trim' : 'manual',
   ].join('|');
   const hit = warpCache.get(key);
   if (hit) {
@@ -97,6 +99,7 @@ export async function getWarpedPage(page, { maxEdge = 1100, idCard = false } = {
     width: imageData.width,
     height: imageData.height,
     corners: page.corners,
+    trim: Boolean(page.autoDetected),
     rotation: page.rotation || 0,
     targetAspect: idCard ? ID_CARD.aspect : null,
     ensureLandscape: idCard,
@@ -142,20 +145,20 @@ export async function renderPageRecipe(
     };
   }
   const warped = await getWarpedPage(page, { maxEdge, idCard });
-  const enhanced = await enhanceBufferAsync({
+  const enhanced = await enhanceBufferDetailedAsync({
     data: warped.data,
     width: warped.width,
     height: warped.height,
     filter: filter || 'magic',
     adjust: adjust || null,
   });
-  const canvas = bufferToCanvas(enhanced, warped.width, warped.height);
+  const canvas = bufferToCanvas(enhanced.data, enhanced.width, enhanced.height);
   const dataUrl = canvasToDataURL(canvas, 'image/jpeg', quality);
   return {
     dataUrl,
     canvas,
-    width: warped.width,
-    height: warped.height,
+    width: enhanced.width,
+    height: enhanced.height,
     key: `${warped.key}|${filter || 'magic'}|${adjustKey(adjust)}|${maxEdge}|${quality}`,
   };
 }
@@ -177,7 +180,7 @@ export async function renderFilterThumbs(page, { idCard = false, filters = ['ori
       filter: f,
       adjust: null,
     });
-    const canvas = bufferToCanvas(enhanced, warped.width, warped.height);
+    const canvas = bufferToCanvas(enhanced.data, enhanced.width, enhanced.height);
     out[f] = canvasToDataURL(canvas, 'image/jpeg', 0.78);
   }
   return out;

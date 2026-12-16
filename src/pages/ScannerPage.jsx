@@ -130,7 +130,7 @@ export default function ScannerPage() {
               if (queued.cameraCorners && queued.autoDetect !== false) {
                 for (let i = 0; i < newPages.length; i++) {
                   const p = newPages[i];
-                  if (!p.autoDetected && queued.cameraCorners[i]) { p.corners = queued.cameraCorners[i]; p.autoDetected = true; }
+                  if (queued.cameraCorners[i]) { p.corners = queued.cameraCorners[i]; p.autoDetected = true; }
                   if (p.autoDetected) {
                     const rendered = await renderPageRecipe(p, { maxEdge: PREVIEW_EDGE, quality: 0.9 });
                     p.preview = rendered.dataUrl;
@@ -257,7 +257,7 @@ export default function ScannerPage() {
     ({ corners, rotation }) => {
       const id = activeIdRef.current;
       if (!id) return;
-      patchPage(id, { corners, rotation });
+      patchPage(id, { corners, rotation, autoDetected: false });
     },
     [patchPage],
   );
@@ -578,7 +578,7 @@ export default function ScannerPage() {
         if (!incoming.length) return;
         for (let i = 0; i < incoming.length; i++) {
           const p = incoming[i];
-          if (!p.autoDetected && opts.cameraCorners?.[i]) { p.corners = opts.cameraCorners[i]; p.autoDetected = true; }
+          if (opts.cameraCorners?.[i]) { p.corners = opts.cameraCorners[i]; p.autoDetected = true; }
           if (opts.autoDetect !== false && p.autoDetected) {
             const rendered = await renderPageRecipe(p, { maxEdge: PREVIEW_EDGE, quality: 0.9 });
             p.preview = rendered.dataUrl;
