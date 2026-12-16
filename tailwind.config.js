@@ -32,17 +32,7 @@ export default {
         },
       },
       fontFamily: {
-        sans: [
-          '"Plus Jakarta Sans Variable"',
-          'ui-sans-serif',
-          'system-ui',
-          '-apple-system',
-          'Segoe UI',
-          'Roboto',
-          'Helvetica Neue',
-          'Arial',
-          'sans-serif',
-        ],
+        sans: ['Outfit', 'sans-serif'],
       },
       boxShadow: {
         card: '0 1px 2px rgba(15, 31, 28, 0.04), 0 10px 30px -18px rgba(15, 31, 28, 0.22)',
