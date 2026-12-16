@@ -241,8 +241,8 @@ export default function AppShell({ children, wide = false, bare = false }) {
         </main>
         <footer className="mx-auto w-full max-w-7xl px-4 pb-[calc(9rem+env(safe-area-inset-bottom,0px))] pt-4 text-xs leading-5 text-ink-500 sm:px-6 md:pb-[calc(2rem+env(safe-area-inset-bottom,0px))] lg:px-8">
           <div className="flex flex-col gap-1 border-t border-ink-200 pt-5 sm:flex-row sm:justify-between sm:gap-4">
-            <span>Developed by Md. Emdadul Hoque</span>
-            <span>Copyright 2027 All Rights Reserved by HoqueScanner</span>
+            <span>Developed by <a href="https://www.facebook.com/emdadulhoqueemo" target="_blank" rel="noopener noreferrer" className="font-bold hover:text-primary hover:underline">Md. Emdadul Hoque</a></span>
+            <span>Copyright © 2026-2027 All Rights Reserved by HoqueScanner</span>
           </div>
         </footer>
         <BottomNav />

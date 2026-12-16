@@ -5,7 +5,7 @@ import { Camera, X, Zap, ZapOff, ImagePlus, MoreHorizontal, ArrowLeft } from 'lu
 import { useImportQueue } from '../store/ImportContext.jsx';
 import { defaultCardCorners } from '../lib/engine.js';
 import { detectCornersAsync, warpBufferAsync } from '../lib/workerPool.js';
-import { trackQuad, videoPoint, springQuad, opticalMotion, updateCaptureGate, disarmCaptureGate } from '../lib/focusTracking.js';
+import { trackQuad, videoPoint, springQuad, opticalMotion } from '../lib/focusTracking.js';
 
 const MODES = ['ID Cards', 'Scan', 'To Word', 'Sign'];
 
@@ -17,8 +17,6 @@ export default function LiveCameraHost() {
   const [mode, setMode] = useState('Scan');
   const [batch, setBatch] = useState(false);
   const [auto, setAuto] = useState(true);
-  const [autoCapture, setAutoCapture] = useState(true);
-  const [progress, setProgress] = useState(0);
   const [orientation, setOrientation] = useState(null);
   const [flash, setFlash] = useState(0);
   const [detectionKind, setDetectionKind] = useState(null);
@@ -31,8 +29,7 @@ export default function LiveCameraHost() {
   const [pulse, setPulse] = useState(0);
   const tracker = useRef(null);
   const targetRef = useRef(null), kindRef = useRef(null), motionRef = useRef({ lastMove: performance.now(), lastSensor: 0, armed: true });
-  const captureGate = useRef(null);
-  const captureRef = useRef(null), carouselRef = useRef(null), carouselTimer = useRef(null), lastCaptureRef = useRef(0);
+  const carouselRef = useRef(null), carouselTimer = useRef(null);
   const [dimensions, setDimensions] = useState({ width: 4, height: 3 });
   const [torchSupported, setTorchSupported] = useState(false);
   const [torch, setTorch] = useState(false);
@@ -42,9 +39,8 @@ export default function LiveCameraHost() {
   const [retake, setRetake] = useState(false);
   const [editorMode, setEditorMode] = useState(false);
   const completionRef = useRef(null);
-  const videoRef = useRef(null), streamRef = useRef(null), generation = useRef(0), cornersRef = useRef(null), pagesRef = useRef([]), fileRef = useRef(null), captureBusy = useRef(false);
+  const videoRef = useRef(null), streamRef = useRef(null), generation = useRef(0), pagesRef = useRef([]), fileRef = useRef(null), captureBusy = useRef(false);
   pagesRef.current = pages;
-  cornersRef.current = corners;
   const stop = useCallback(() => { streamRef.current?.getTracks().forEach(track => track.stop()); streamRef.current = null; }, []);
   const close = useCallback(() => { generation.current++; stop(); setOpen(false); setPages([]); setCorners(null); }, [stop]);
   const requestCamera = useCallback(() => {
@@ -65,7 +61,7 @@ export default function LiveCameraHost() {
     }).catch(() => { if (id === generation.current) setStatus('denied'); });
   }, [stop]);
   useEffect(() => {
-    const start = e => { completionRef.current = e.detail?.onComplete || null; setEditorMode(Boolean(e.detail?.onComplete)); setRetake(Boolean(e.detail?.retake)); setBatch(false); setSweeping(false); setOpen(true); setPages([]); setMode(e.detail?.mode === 'id' ? 'ID Cards' : 'Scan'); setChoosingCard(e.detail?.mode === 'id'); setCardChoice(null); setMessage(''); setFocus(null); tracker.current = null; targetRef.current = null; kindRef.current = null; motionRef.current = { lastMove: performance.now(), lastSensor: 0, armed: true }; captureGate.current = null; setProgress(0); setReady(false); setPulse(n => n + 1); requestCamera(); };
+    const start = e => { completionRef.current = e.detail?.onComplete || null; setEditorMode(Boolean(e.detail?.onComplete)); setRetake(Boolean(e.detail?.retake)); setBatch(false); setSweeping(false); setOpen(true); setPages([]); setMode(e.detail?.mode === 'id' ? 'ID Cards' : 'Scan'); setChoosingCard(e.detail?.mode === 'id'); setCardChoice(null); setMessage(''); setFocus(null); tracker.current = null; targetRef.current = null; kindRef.current = null; motionRef.current = { lastMove: performance.now(), lastSensor: 0, armed: true }; setReady(false); setPulse(n => n + 1); requestCamera(); };
     window.addEventListener('open-live-camera', start);
     return () => { window.removeEventListener('open-live-camera', start); generation.current++; stop(); };
   }, [requestCamera, stop]);
@@ -95,7 +91,6 @@ export default function LiveCameraHost() {
       const rotation = Math.hypot(r?.alpha || 0, r?.beta || 0, r?.gamma || 0);
       if (accel > 0.8 || rotation > 12) {
         motionRef.current.lastMove = now;
-        if (captureGate.current) captureGate.current.stableFrames = 0;
         if (tracker.current) { tracker.current.stableSince = now; tracker.current.ready = false; }
       }
     };
@@ -127,18 +122,17 @@ export default function LiveCameraHost() {
         const diff = opticalMotion(previousPixels, sample); previousPixels = sample;
         const now = performance.now();
         if (now - motionRef.current.lastSensor > 1500 && diff !== null && diff > 8) {
-          motionRef.current.lastMove = now; if (captureGate.current) captureGate.current.stableFrames = 0;
+          motionRef.current.lastMove = now;
           if (tracker.current) { tracker.current.stableSince = now; tracker.current.ready = false; }
         }
         const result = await detectCornersAsync({ data, width: canvas.width, height: canvas.height, options: { centerWeighted: true, focusPoint: focus, detailed: true } });
         if (cancelled) return;
         const detected = result?.corners || null;
-        captureGate.current = updateCaptureGate(captureGate.current, result?.kind === 'page' ? detected : null, canvas.width, canvas.height);
         if (kindRef.current !== result?.kind) tracker.current = null;
         kindRef.current = result?.kind || null; setDetectionKind(kindRef.current);
-        tracker.current = trackQuad(tracker.current, detected, performance.now(), { stableMs: 0 });
+        tracker.current = trackQuad(tracker.current, detected, performance.now(), { stableMs: 950 });
         targetRef.current = tracker.current.corners;
-        setReady(Boolean(result?.kind === 'page' && captureGate.current.stableFrames >= 8));
+        setReady(Boolean(result?.kind === 'page' && tracker.current.ready));
       } catch { if (!cancelled) { targetRef.current = null; kindRef.current = null; tracker.current = null; setReady(false); setDetectionKind(null); } }
       finally { processing = false; }
     };
@@ -148,20 +142,11 @@ export default function LiveCameraHost() {
     const animate = now => {
       const next = springQuad(shape, targetRef.current, velocities, (now-last)/1000);
       shape = next.corners; velocities = next.velocities; last = now; setCorners(shape);
-      const eligible = autoCapture && kindRef.current === 'page' && captureGate.current?.armed && !captureBusy.current;
-      const value = eligible ? Math.min(1, (captureGate.current?.stableFrames || 0) / 8) : 0;
-      setProgress(value);
-      if (eligible && value >= 1) {
-        captureGate.current = disarmCaptureGate(captureGate.current, captureGate.current.previous);
-        lastCaptureRef.current = now;
-        try { navigator.vibrate?.(18); } catch { /* optional haptics */ }
-        captureRef.current?.();
-      }
       raf = requestAnimationFrame(animate);
     };
     raf = requestAnimationFrame(animate);
-    return () => { cancelled = true; clearInterval(timer); cancelAnimationFrame(raf); setProgress(0); };
-  }, [open, status, mode, auto, focus, autoCapture]);
+    return () => { cancelled = true; clearInterval(timer); cancelAnimationFrame(raf); };
+  }, [open, status, mode, auto, focus]);
   useEffect(() => {
     if (!open) return;
     const el = carouselRef.current;
@@ -175,11 +160,10 @@ export default function LiveCameraHost() {
     if (!video || video.readyState < 2 || !video.videoWidth) { setMessage('Camera is not ready yet.'); return; }
     if (captureBusy.current) return;
     captureBusy.current = true;
-    captureGate.current = disarmCaptureGate(captureGate.current || {}, captureGate.current?.previous); lastCaptureRef.current = performance.now();
     const captureGeneration = generation.current;
     try {
       const canvas = document.createElement('canvas');
-      let points = auto && tracker.current?.ready ? cornersRef.current : null;
+      let points = auto && kindRef.current === 'page' ? targetRef.current?.map(p => ({ ...p })) : null;
       if (isCard) {
         const frame = defaultCardCorners(video.videoWidth, video.videoHeight);
         const x = Math.round(frame[0].x * video.videoWidth), y = Math.round(frame[0].y * video.videoHeight);
@@ -210,11 +194,10 @@ export default function LiveCameraHost() {
       if (captureGeneration !== generation.current) return;
       const item = { file, corners: points, thumb };
       setPages(current => isCard ? [...current, item].slice(0, 2) : batch ? [...current, item] : [item]);
-      setMessage(isCard ? (pagesRef.current.length ? 'Both sides captured. Tap Complete.' : 'Front captured. Now scan the back.') : 'Captured · move to next page');
+      setMessage(isCard ? (pagesRef.current.length ? 'Both sides captured. Tap Complete.' : 'Front captured. Now scan the back.') : 'Page captured. Tap Complete to review.');
     } catch (error) { if (captureGeneration === generation.current) setMessage(error.message || 'Could not capture the page.'); }
     finally { captureBusy.current = false; setSweeping(false); }
   };
-  captureRef.current = capture;
   const complete = () => {
     if (!pages.length) return;
     if (isCard && pages.length < 2) { setMessage('Capture both the front and back first.'); return; }
@@ -249,7 +232,6 @@ export default function LiveCameraHost() {
       <button className="rounded-full bg-white/10 p-2" onClick={close} aria-label="Close camera"><X size={22} /></button>
       <button className="rounded-full bg-white/10 p-2 disabled:opacity-40" disabled={!torchSupported || status !== 'active'} aria-label={torch ? 'Turn flash off' : 'Turn flash on'} onClick={async () => { try { const next = !torch; await streamRef.current.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: next }] }); setTorch(next); } catch { setMessage('Torch is not available on this camera.'); } }}>{torch ? <Zap size={20}/> : <ZapOff size={20}/>}</button>
       <button className={`rounded-full px-3 py-2 text-xs font-bold ${auto ? 'bg-emerald-500 text-white' : 'bg-white/10'}`} onClick={() => setAuto(!auto)} aria-pressed={auto}>Auto-Crop {auto ? 'On' : 'Off'}</button>
-      <button className={`rounded-full px-3 py-2 text-xs font-bold ${autoCapture ? 'bg-emerald-500' : 'bg-white/10'}`} onClick={() => setAutoCapture(v => !v)} aria-pressed={autoCapture} aria-label="Automatic capture">Auto</button>
       <button className="rounded-full bg-white/10 p-2" onClick={() => setMenu(!menu)} aria-label="Camera menu"><MoreHorizontal size={20}/></button>
     </div>
     {menu && <div className="mx-4 rounded-xl bg-white/10 p-3 text-xs">Your camera stays on this device. Hold steady in good light. If detection misses, adjust the crop in the editor.</div>}
@@ -283,7 +265,7 @@ export default function LiveCameraHost() {
           <button className="flex flex-col items-center gap-1 text-[10px]" onClick={() => fileRef.current?.click()}><ImagePlus size={21}/>Import Images</button>
           {!editorMode && <button className="text-[10px] text-white/70" onClick={() => { close(); navigate('/tools'); }}>All Features</button>}
         </div>
-        <button onClick={capture} disabled={status !== 'active' || (isCard && pages.length >= 2)} aria-label="Capture page" className={`relative flex h-[74px] w-[74px] items-center justify-center rounded-full border-4 border-emerald-400 bg-white/10 disabled:opacity-40 ${ready ? 'shadow-[0_0_22px_rgba(45,240,194,.8)]' : ''}`}><svg className="pointer-events-none absolute h-[74px] w-[74px] -rotate-90" viewBox="0 0 74 74" aria-hidden="true"><circle cx="37" cy="37" r="33" fill="none" stroke="#2be4bd" strokeWidth="4" strokeDasharray="207.35" strokeDashoffset={207.35*(1-progress)} /></svg><span className="h-[54px] w-[54px] rounded-full bg-white" /></button>
+        <button onClick={capture} disabled={status !== 'active' || (isCard && pages.length >= 2)} aria-label="Capture page" className={`relative flex h-[74px] w-[74px] items-center justify-center rounded-full border-4 border-emerald-400 bg-white/10 disabled:opacity-40 ${ready ? 'shadow-[0_0_22px_rgba(45,240,194,.8)]' : ''}`}><span className="h-[54px] w-[54px] rounded-full bg-white" /></button>
         {pages.length > 0 && <div className="flex min-w-0 items-center justify-end gap-1.5"><button type="button" onClick={complete} className="relative shrink-0 rounded-lg" aria-label="Modify captured pages"><img key={pages.length} src={pages.at(-1).thumb} alt="Latest captured page" className="camera-thumbnail h-14 w-11 rounded-lg border-2 border-white object-cover"/><span className="absolute inset-x-0 bottom-0 rounded-b-lg bg-black/70 text-center text-[9px]">Modify</span><span key={pages.length} className="camera-badge absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-xs font-bold">{pages.length}</span></button><button className="rounded-xl bg-emerald-500 px-2 py-3 text-[11px] font-bold" onClick={complete}>Complete</button></div>}
       </div>
       <input ref={fileRef} type="file" accept="image/*,application/pdf,.pdf" multiple className="hidden" onChange={e => { importFiles(e.target.files); e.target.value = ''; }}/>
