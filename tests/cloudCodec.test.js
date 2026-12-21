@@ -262,6 +262,13 @@ describe('cloudCodec — page hydration', () => {
     expect(isHydratedCloudPage(localPage)).toBe(false);
   });
 
+  it('invalidates the hydrated fast path after changing crop corners', () => {
+    const hydrated = hydrateCloudPage(cloudPageToAsset(rawPage));
+    expect(isHydratedCloudPage(hydrated)).toBe(true);
+    const cropped = { ...hydrated, corners: hydrated.corners.map((p, i) => i === 0 ? { ...p, x: p.x + 0.1 } : p) };
+    expect(isHydratedCloudPage(cropped)).toBe(false);
+  });
+
   it('fast-path only holds while filter + adjust match the hydrated recipe', () => {
     const asset = cloudPageToAsset(rawPage);
     const hydrated = hydrateCloudPage(asset);

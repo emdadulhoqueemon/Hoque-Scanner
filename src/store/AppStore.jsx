@@ -199,22 +199,24 @@ export function AppProvider({ children }) {
     try {
       const local = await getAssets(id);
       const meta = docsRef.current.find(d => d.id === id);
-      if (local && (meta?.localOriginal !== false || !meta?.fileRevision || meta.fileCacheRevision === meta.fileRevision)) return local;
-      if (!cloudLoaderRef.current || !meta?.fileRevision) return local || null;
+      if (local && (meta?.fileDirty || !meta?.fileRevision || meta.fileCacheRevision === meta.fileRevision)) return local;
+      if (!cloudLoaderRef.current || !meta?.fileRevision) {
+        if (local) toast('The latest version is unavailable. Connect and try again.', { tone: 'error' });
+        return null;
+      }
       try {
         const revision = meta.fileRevision;
         const data = await cloudLoaderRef.current(meta);
         const current = docsRef.current.find(d => d.id === id);
         // Never overwrite a local edit, a newly selected account, or a newer revision.
-        if (!data || !current || current.fileRevision !== revision || current.fileDirty || current.localOriginal === true) return local || null;
+        if (!data || !current || current.fileRevision !== revision || current.fileDirty) return local || null;
         await putAssets(id, data);
         const next = { ...current, localOriginal: false, fileCacheRevision: revision };
         docsRef.current = docsRef.current.map(d => d.id === id ? next : d);
         setDocs(docsRef.current); await putDoc(next);
         return data;
       } catch (error) {
-        if (local) return local;
-        toast(error?.message || 'Cloud file is unavailable. Try again when online.', { tone: 'error' });
+        toast(error?.message || 'The latest version is unavailable. Try again when online.', { tone: 'error' });
         return null;
       }
     } catch { return null; }

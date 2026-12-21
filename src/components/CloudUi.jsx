@@ -30,7 +30,7 @@ export function GoogleSignInButton({ className = '', label = 'Sign in with Googl
       onClick={signIn}
       disabled={!configuredKnown || !configured || busyAuth}
       data-testid="google-signin-btn"
-      title={configured ? 'Sign in with your Google account to sync across devices' : 'Add your Firebase keys in src/firebase.js to enable Google Sign-In'}
+      title={configured ? 'Sign in with your Google account to sync across devices' : 'Sign-in is not set up. Contact the app administrator.'}
       className={cn(
         'inline-flex h-11 whitespace-nowrap items-center justify-center gap-2.5 rounded-xl border border-ink-200 bg-white px-4 text-[14px] font-bold text-ink shadow-soft transition-all hover:border-ink-300 hover:bg-ink-50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50',
         block && 'w-full',
@@ -98,7 +98,7 @@ export function HeaderSyncButton() {
         type="button"
         onClick={() => window.dispatchEvent(new Event('open-account'))}
         data-testid="sync-pill"
-        title="Cloud sync is not set up yet — open Profile to add your Firebase keys"
+        title="Cloud sync is not set up yet — contact the app administrator"
         className="group inline-flex items-center gap-2 rounded-full border border-primary-200 bg-primary-50 py-1.5 pl-2 pr-3.5 text-left transition-colors hover:bg-primary-100"
       >
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-primary shadow-soft">
@@ -159,7 +159,7 @@ export function HeaderSyncButton() {
 /* Profile account card                                                 */
 /* ------------------------------------------------------------------ */
 export function AccountCard() {
-  const { configured, configuredKnown, authReady, initError, user, sync, signOut, syncNow } = useCloud();
+  const { configured, configuredKnown, authReady, initError, user, sync, signOut, syncNow, settingsError, retrySettings } = useCloud();
   const syncing = sync.state === 'syncing' || sync.state === 'connecting';
 
   if (!configuredKnown) {
@@ -184,16 +184,10 @@ export function AccountCard() {
               <span className="chip bg-amber-50 text-amber-700">Setup needed</span>
             </div>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-500">
-              Google Sign-In and real-time sync are ready — add your Firebase project keys to switch them on.
+              Sign-in and cloud sync are not available yet. Please contact the app administrator.
             </p>
           </div>
         </div>
-        <ol className="mt-4 flex flex-col gap-2 rounded-2xl bg-ink-50/80 p-4 text-[12.5px] leading-relaxed text-ink-600">
-          <li><b>1.</b> Open <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11.5px] text-ink-800">src/firebase.js</code> and paste your Firebase web config into <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11.5px] text-ink-800">firebaseConfig</code>.</li>
-          <li><b>2.</b> In the Firebase Console enable <b>Authentication → Google</b> and create a <b>Firestore Database</b>.</li>
-          <li><b>3.</b> Publish the rules from <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11.5px] text-ink-800">firestore.rules</code>, then reload this page.</li>
-        </ol>
-        <p className="mt-3 text-[12px] text-ink-400">Until then, everything keeps working on this device with IndexedDB.</p>
       </section>
     );
   }
@@ -273,6 +267,10 @@ export function AccountCard() {
           <LogOut size={15} /> Sign out
         </button>
       </div>
+
+      {settingsError && <div role="alert" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+        <p>{settingsError}</p><button type="button" className="btn-white mt-2" onClick={retrySettings}>Retry preferences sync</button>
+      </div>}
 
       <div className="mt-4 grid grid-cols-3 gap-2">
         {[

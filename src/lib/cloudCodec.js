@@ -102,7 +102,7 @@ export function hydrateCloudPage(p) {
     cloud: true,
     // Snapshot of the recipe this output was rendered with. The fast path in
     // the renderer only applies while filter + adjust still match this.
-    cloudHydrated: { filter, adjust },
+    cloudHydrated: { filter, adjust, corners: defaultCloudCorners() },
     srcW: p.outW || p.srcW || 0,
     srcH: p.outH || p.srcH || 0,
     corners: defaultCloudCorners(),
@@ -125,7 +125,10 @@ export function isHydratedCloudPage(page, filter = page?.filter, adjust = page?.
   const h = page.cloudHydrated;
   const baseFilter = (typeof h === 'object' ? h.filter : page.filter) || 'original';
   const baseAdjust = typeof h === 'object' ? h.adjust : page.adjust;
-  return (filter || 'original') === baseFilter && adjKey(adjust) === adjKey(baseAdjust);
+  const baseCorners = typeof h === 'object' && h.corners ? h.corners : defaultCloudCorners();
+  const sameCorners = Array.isArray(page.corners) && page.corners.length === baseCorners.length
+    && page.corners.every((p, i) => p.x === baseCorners[i].x && p.y === baseCorners[i].y);
+  return sameCorners && (filter || 'original') === baseFilter && adjKey(adjust) === adjKey(baseAdjust);
 }
 
 /* ------------------------------------------------------------------ */
