@@ -29,11 +29,11 @@ describe('metadata-only sync', () => {
     expect(fake.writes).toHaveLength(1); expect(fake.writes[0].ref).toBe('users/alice/documents/a');
     expect(fake.writes[0].value).not.toHaveProperty('source'); sync.stop();
   });
-  it('does not delete local originals when remote metadata is deleted', async () => {
+  it('applies remote deletion even when local assets exist', async () => {
     const h = { getLocalDocs: () => [{ id: 'a', cloudUid: 'alice', updatedAt: 1 }], applyPull: vi.fn(), hasLocalAssets: async () => true, applyRemoteDelete: vi.fn(), markCloudSynced: vi.fn(), onStatus: vi.fn(), onLocalChange: () => () => {} };
     const sync = startMetadataSync('alice', h);
     fake.listener({ metadata: { fromCache: false }, forEach(fn) { fn({ id: 'a', data: () => ({ deleted: true, updatedAt: 20 }) }); } });
-    await flush(); expect(h.applyRemoteDelete).not.toHaveBeenCalled(); sync.stop();
+    await flush(); expect(h.applyRemoteDelete).toHaveBeenCalledWith('a'); sync.stop();
   });
   it('does not upload a different account’s documents', async () => {
     const h = { getLocalDocs: () => [{ id: 'a', cloudUid: 'bob', updatedAt: 1 }], applyPull: vi.fn(), hasLocalAssets: async () => true, applyRemoteDelete: vi.fn(), markCloudSynced: vi.fn(), onStatus: vi.fn(), onLocalChange: () => () => {} };

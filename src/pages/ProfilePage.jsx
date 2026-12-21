@@ -34,7 +34,7 @@ export default function ProfilePage() {
   const cloud = useCloud();
   const goCloud = () => {
     if (!cloud.configured) {
-      toast('Add your Firebase keys to src/firebase.js to enable cloud sync.', { tone: 'default', duration: 5000 });
+      toast('Cloud sync is not set up. Please contact the app administrator.', { tone: 'default', duration: 5000 });
       return;
     }
     if (!cloud.user) cloud.signIn();
@@ -205,7 +205,7 @@ export default function ProfilePage() {
             <p className="mt-2 text-[11.5px] leading-relaxed text-ink-400">
               {usage.quota
                 ? `Your browser allows about ${formatBytes(usage.quota)} for this site. Images are stored as compact JPEGs.`
-                : 'Images are stored as compact JPEGs in IndexedDB.'}
+                : 'Images are stored as compact JPEGs on this device.'}
             </p>
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2">
@@ -228,7 +228,7 @@ export default function ProfilePage() {
           <h2 className="flex items-center gap-2 text-[16px] font-semibold text-ink"><ShieldCheck size={19} className="text-primary" /> Privacy</h2>
           <ul className="mt-3 flex flex-col gap-2.5">
             {[
-              { icon: Lock, title: 'Processing stays on-device', desc: 'Crop, filters and PDF export run in your browser with a custom canvas engine + Web Worker.' },
+              { icon: Lock, title: 'Processing stays on-device', desc: 'Crop, filters and PDF export run in your browser.' },
               { icon: Sparkles, title: 'No ads, no watermarks', desc: 'Every PDF you export is completely clean — forever.' },
               { icon: CircleUserRound, title: 'Your cloud, your keys', desc: 'Optional sign-in syncs compressed document pages and PDFs; full-resolution photos remain on this device.' },
             ].map((p) => (

@@ -62,8 +62,6 @@ export function startMetadataSync(uid, h) {
       }
       for (const id of plan.deleteLocal) {
         if (stopped) return;
-        // Never destroy locally stored originals due to a remote metadata deletion.
-        if (await h.hasLocalAssets(id)) continue;
         await h.applyRemoteDelete(id);
       }
       // Also migrate metadata-only records and upload edits whose metadata

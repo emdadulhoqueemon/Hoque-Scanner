@@ -49,6 +49,8 @@ export function CloudProvider({ children }) {
   const [sync, setSync] = useState(baseSync);
   const [busyAuth, setBusyAuth] = useState(false);
   const [settings, setSettings] = useState({});
+  const [settingsError, setSettingsError] = useState('');
+  const [settingsRetry, setSettingsRetry] = useState(0);
   const settingsRef = useRef({});
   const settingsTimer = useRef(null);
   useEffect(() => () => clearTimeout(settingsTimer.current), [user?.uid]);
@@ -84,8 +86,8 @@ export function CloudProvider({ children }) {
         return;
       }
       try {
-        // Complete a pending redirect sign-in (popup fallback), ignoring errors.
-        fb.getRedirectResult(fb.auth).catch(() => {});
+        // Redirect failures should remain visible with a way to try signing in again.
+        fb.getRedirectResult(fb.auth).catch(err => { if (!cancelled) setInitError(friendlyAuthError(err) || 'Sign-in failed. Please try again.'); });
         unsub = fb.onAuthStateChanged(fb.auth, (u) => {
           if (cancelled) return;
           setUser(pickUser(u));
@@ -189,6 +191,7 @@ export function CloudProvider({ children }) {
     const key = `cloud-settings:${uid || 'guest'}`;
     settingsRef.current = {};
     setSettings({});
+    setSettingsError('');
     (async () => {
       const local = await getMeta(key, {});
       if (stopped) return;
@@ -200,18 +203,19 @@ export function CloudProvider({ children }) {
         const ref = fb.doc(fb.db, 'users', uid, 'settings', 'profile');
         off = fb.onSnapshot(ref, { includeMetadataChanges: true }, async snap => {
           if (stopped || snap.metadata?.fromCache) return;
+          setSettingsError('');
           const remote = snap.exists() ? snap.data() : null;
           const current = settingsRef.current;
           if (remote && (remote.updatedAt || 0) > (current.updatedAt || 0)) {
             settingsRef.current = remote; setSettings(remote); await setMeta(key, remote);
           } else if ((current.updatedAt || 0) > (remote?.updatedAt || 0)) {
-            fb.setDoc(ref, current).catch(() => {});
+            fb.setDoc(ref, current).catch(() => { if (!stopped) setSettingsError('Could not sync your preferences. Check your connection and retry.'); });
           }
-        }, () => {});
-      } catch { /* local preferences remain available */ }
+        }, () => { if (!stopped) setSettingsError('Could not sync your preferences. Check your connection and retry.'); });
+      } catch { if (!stopped) setSettingsError('Could not sync your preferences. Check your connection and retry.'); }
     })();
     return () => { stopped = true; off?.(); };
-  }, [uid, configured, authReady]);
+  }, [uid, configured, authReady, settingsRetry]);
 
   const updateSettings = useCallback(async (patch) => {
     const next = { ...settingsRef.current, ...patch, updatedAt: Date.now() };
@@ -223,15 +227,17 @@ export function CloudProvider({ children }) {
         try {
           const fb = await loadFirebase();
           fb.setDoc(fb.doc(fb.db, 'users', uid, 'settings', 'profile'), next).catch(err => {
+            setSettingsError('Could not sync your preferences. Check your connection and retry.');
             appRef.current.toast(friendlySyncError(err), { tone: 'error' });
           });
-        } catch { /* persisted locally; retry on next connection */ }
+        } catch { setSettingsError('Could not sync your preferences. Check your connection and retry.'); }
       }, 800);
     }
   }, [uid, configured]);
 
   const emailAuth = useCallback(async (email, password, signup = false) => {
     setBusyAuth(true);
+    setInitError('');
     try {
       const fb = await loadFirebase();
       if (!fb.isFirebaseConfigured) throw new Error('Cloud sign-in is not configured.');
@@ -247,6 +253,7 @@ export function CloudProvider({ children }) {
   const signIn = useCallback(async () => {
     if (busyAuth) return;
     setBusyAuth(true);
+    setInitError('');
     try {
       const fb = await loadFirebase();
       if (!fb.isFirebaseConfigured) {
@@ -296,13 +303,13 @@ export function CloudProvider({ children }) {
       initError,
       user,
       sync: !online && user ? { ...sync, state: 'offline', label: 'Offline — changes stay on this device' } : sync,
-      settings, updateSettings, emailAuth,
+      settings, updateSettings, emailAuth, settingsError, retrySettings: () => setSettingsRetry(n => n + 1),
       busyAuth,
       signIn,
       signOut,
       syncNow,
     }),
-    [configured, authReady, initError, user, sync, busyAuth, signIn, signOut, syncNow, settings, updateSettings, emailAuth, online],
+    [configured, authReady, initError, user, sync, busyAuth, signIn, signOut, syncNow, settings, updateSettings, emailAuth, online, settingsError],
   );
 
   return <CloudContext.Provider value={value}>{children}</CloudContext.Provider>;

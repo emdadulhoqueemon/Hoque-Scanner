@@ -543,7 +543,7 @@ export default function PdfMergePage() {
 
               <div className="rounded-2xl bg-primary-50 p-3.5 text-[12px] leading-relaxed text-primary-800">
                 <p className="flex items-center gap-1.5 font-bold"><ShieldCheck size={14} /> 100% on-device</p>
-                <p className="mt-1">PDFs are parsed and rebuilt inside your browser. Nothing is sent to a server, and there are no watermarks.</p>
+                <p className="mt-1">PDFs are processed in your browser without watermarks. Saved documents may sync to your account when you are signed in.</p>
               </div>
             </aside>
           </div>
